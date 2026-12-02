@@ -2371,7 +2371,7 @@ class ChromaKitApp(QMainWindow):
         
         # Get MS data if available
         ms_data = None
-        if hasattr(self.data_handler, 'current_data_dir'):
+        if self._has_ms_data and hasattr(self.data_handler, 'current_data_dir'):
             try:
                 # Use data handler method instead of direct access
                 ms_data = self.data_handler.get_ms_data()
@@ -2511,6 +2511,12 @@ class ChromaKitApp(QMainWindow):
 
             # Apply RT matching to peaks if enabled
             self._apply_rt_matching_to_peaks(integration_results['peaks'])
+
+            # RF-table amounts go on the peaks here, before anything exports them:
+            # Integrate and the batch worker both write out what this returns.
+            if (self.current_method.quant_strategy == "rf_table"
+                    and self.quantitation_frame.is_enabled()):
+                self._quantitate_rf(integration_results['peaks'])
 
             # Store integration results
             self.integration_results = integration_results
@@ -4135,17 +4141,21 @@ class ChromaKitApp(QMainWindow):
             self._perform_quantitation()
         # None -> no-op
 
-    def _perform_rf_quantitation(self):
-        """Run RF-table quantitation over integrated peaks and show the summary."""
+    def _quantitate_rf(self, peaks):
+        """RF-table quantitation of *peaks* in place, with the method's table and options."""
         import logic.rf_quantitation as rf_quant
-        peaks = getattr(self, "integrated_peaks", None)
-        if not peaks:
-            return
-        summary = rf_quant.quantitate_rf(
+        return rf_quant.quantitate_rf(
             peaks, self.current_method.rf_table,
             rf_unit=self.current_method.rf_unit,
             normalize=self.current_method.rf_normalize,
         )
+
+    def _perform_rf_quantitation(self):
+        """Run RF-table quantitation over integrated peaks and show the summary."""
+        peaks = getattr(self, "integrated_peaks", None)
+        if not peaks:
+            return
+        summary = self._quantitate_rf(peaks)
         self.quantitation_frame.update_rf_status(summary)
         if hasattr(self, "update_results_view"):
             self.update_results_view()
@@ -4391,7 +4401,10 @@ class ChromaKitApp(QMainWindow):
         if (self.quantitation_frame.is_enabled() and
                 self.rt_table_frame.is_enabled() and
                 peaks):
-            self._perform_quantitation(silent=True)
+            if self.current_method.quant_strategy == "rf_table":
+                self._perform_rf_quantitation()
+            else:
+                self._perform_quantitation(silent=True)
 
         # Update other UI elements as needed
         self.update_results_view()

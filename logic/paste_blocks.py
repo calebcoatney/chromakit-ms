@@ -41,6 +41,9 @@ DEFAULT_FORMAT_CONFIG = {
         {'key': 'mass_mg',        'display': 'mass (mg)',     'enabled': False, 'custom_name': ''},
         {'key': 'mol_percent',    'display': 'mol %',         'enabled': False, 'custom_name': ''},
         {'key': 'wt_percent',     'display': 'wt %',          'enabled': False, 'custom_name': ''},
+        # RF-table quantitation: area / RF, in the unit of the method's response factors.
+        # Not rounded: trace species sit below the 4 decimals the other columns keep.
+        {'key': 'raw_amount',     'display': 'Amount (area/RF)', 'enabled': False, 'custom_name': ''},
     ],
 }
 

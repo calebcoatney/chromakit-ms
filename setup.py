@@ -40,6 +40,7 @@ setup(
         "pydantic",
         "openpyxl",
         "olefile",
+        "tabulate",
     ],
     extras_require={
         # From the GitHub tag: 0.1.3 is not on PyPI yet (account recovery pending). Back to

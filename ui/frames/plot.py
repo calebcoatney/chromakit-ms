@@ -253,10 +253,8 @@ class PlotFrame(QWidget):
                     # Axis is stale - recreate it
                     print("TIC axis is stale, recreating...")
                     self._recreate_tic_axis()
-            else:
-                # No valid TIC axis exists
-                print("No valid TIC axis found in clear_tic")
-                
+            # No TIC axis (a run without MS data): nothing to clear.
+
         except Exception as e:
             print(f"Error in clear_tic: {type(e).__name__}: {e}")
             # Try to recreate the axis structure

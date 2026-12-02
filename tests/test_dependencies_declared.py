@@ -8,11 +8,11 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SHIPPED = ["logic", "ui", "util", "resources", "main.py"]
 FIRST_PARTY = {"logic", "ui", "util", "resources", "main", "web", "api", "tests", "tools",
                "chromakit_version", "_build_info"}
-# Not in setup.py's install_requires, on purpose: torch, tabulate and ms_toolkit are imported only inside
-# guarded try/except blocks with a fallback. torch and ms_toolkit are declared as extras ([deconv] and
-# [ms]); tabulate is not declared anywhere. fastapi and uvicorn belong to the web API and requests appears
-# only in tools/ and api/ example scripts, which are not shipped; none of the three is declared.
-OPTIONAL = {"torch", "tabulate", "ms_toolkit", "fastapi", "uvicorn", "requests"}
+# Not in setup.py's install_requires, on purpose: torch and ms_toolkit are imported only inside
+# guarded try/except blocks with a fallback, and are declared as extras ([deconv] and [ms]).
+# fastapi and uvicorn belong to the web API and requests appears only in tools/ and api/ example
+# scripts, which are not shipped; none of the three is declared.
+OPTIONAL = {"torch", "ms_toolkit", "fastapi", "uvicorn", "requests"}
 # import name -> distribution name where they differ
 DIST = {"PySide6": "PySide6", "rainbow": "rainbow-api", "sklearn": "scikit-learn"}
 
