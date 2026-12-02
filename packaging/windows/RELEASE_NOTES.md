@@ -15,7 +15,20 @@ kept (they are stored outside the app folder).
 **Problems:** the log is at `%LOCALAPPDATA%\ChromaKit\logs\chromakit.log`. Running
 `ChromaKit.exe --self-test "%TEMP%\ck"` writes a check to `%TEMP%\ck\self-test.txt`.
 
-**Changes in 0.2.5:**
+**Changes in 0.2.6:**
+- **RF Table quantitation now runs on Integrate and in batch.** Before, Integrate showed "Internal standard
+  compound name is required" for an RF Table method and wrote no amounts; batch wrote none either. Tick
+  **Enable Quantitation**, then Integrate or batch process: the amounts are saved with the results.
+- **New export column "Amount (area/RF)"** in JSON to Excel. It is the amount from the RF table, not
+  normalised to 100%. Tick it on the Format tab; saved presets keep working and have it switched off.
+- **Batch detector rows list the right channels.** Each row now offers the channels of its own instrument's
+  folders (GC2 rows no longer offer GC1's).
+- **GC1 and GC2 paste workbook:** GC2 blocks carry their acquisition time, and a sample with no partner no
+  longer leaves a blank block on the other sheet.
+- Opening a run without MS data no longer prints MS and TIC messages to the terminal.
+- Supported Python is 3.10 to 3.13. A startup error now prints its traceback.
+
+**Changes in 0.2.5** (if you are updating from 0.2.4 or earlier):
 - **Segments replace Peak Range Filters.** A **Segments** table now sits at the top of Parameters; its
   first row, "Whole run (defaults)", holds the usual settings. Hold Shift and drag across the plot to make
   a segment. Its editor opens beside it with Baseline, Peak detection, Smoothing, Shoulders, Tail skim and
