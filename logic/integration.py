@@ -126,7 +126,7 @@ class ChromatographicPeak(Feature):
             round(self.retention_time, 3),
             self.integrator, 
             round(self.width, 3), 
-            round(self.area, 1), 
+            round(self.area), 
             round(self.start_time, 3), 
             round(self.end_time, 3)
         ]

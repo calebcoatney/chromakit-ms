@@ -50,6 +50,7 @@ def app(qtbot, tmp_path, monkeypatch):
     window = ChromaKitApp()
     qtbot.addWidget(window)
     window.show()
+    window._preferred_detector = None   # independent of the saved preference
     loads = []
 
     def fake_load(path, detector=None):
@@ -191,3 +192,74 @@ def test_cancelled_reload_is_not_reported_as_applied(app):
     _load_method(window, tmp_path, mp, signal_factor=2.0)
     msg = window.status_bar.currentMessage()
     assert msg == "Load cancelled: no modulation period entered"
+
+
+# ── Detector dropdown next to Integrate ──────────────────────────────────────
+
+class _MemSettings:
+    store = {}
+
+    def __init__(self, *a):
+        pass
+
+    def setValue(self, key, value):
+        self.store[key] = value
+
+    def value(self, key, default=None, type=None):
+        return self.store.get(key, default)
+
+
+def _sample(tmp_path, name):
+    d = tmp_path / name
+    d.mkdir(exist_ok=True)
+    if name.endswith(".D"):
+        for ch in DETECTORS:
+            (d / f"{ch}.ch").write_bytes(b"")
+    return str(d)
+
+
+@pytest.mark.parametrize("name", ["sample.C", "sample.D"])
+def test_detector_dropdown_lists_channels_and_reloads(app, name):
+    window, tmp_path, loads, mp = app
+    mp.setattr("ui.app.QSettings", _MemSettings)
+    _MemSettings.store = {}
+    path = _sample(tmp_path, name)
+    window.on_file_selected(path)
+    combo = window.button_frame.detector_combo
+    assert [combo.itemText(i) for i in range(combo.count())] == DETECTORS
+    assert combo.currentText() == "FID1A"
+
+    window.button_frame.detector_selected.emit("FID2B")
+
+    assert window.data_handler.current_detector == "FID2B"
+    assert combo.currentText() == "FID2B"
+    assert _MemSettings.store["view/detector_channel"] == "FID2B"
+
+
+@pytest.mark.parametrize("name", ["next.C", "next.D"])
+def test_new_samples_open_on_chosen_channel(app, name):
+    window, tmp_path, loads, mp = app
+    window._preferred_detector = "FID2B"
+
+    window.on_file_selected(_sample(tmp_path, name))
+
+    assert window.data_handler.current_detector == "FID2B"
+    assert window.button_frame.detector_combo.currentText() == "FID2B"
+
+
+def test_chosen_channel_missing_from_file_opens_default(app):
+    window, tmp_path, loads, mp = app
+    window._preferred_detector = "TCD3C"
+    window.on_file_selected(_sample(tmp_path, "sample.C"))
+    assert _FakeCFolder.loads[-1][1] is None
+
+
+def test_chosen_channel_leaves_batch_and_explicit_loads_alone(app):
+    window, tmp_path, loads, mp = app
+    window._preferred_detector = "FID2B"
+    path = _sample(tmp_path, "sample.C")
+
+    window.on_file_selected(path, batch_mode=True)
+    assert _FakeCFolder.loads[-1][1] is None
+    window.on_file_selected(path, detector="FID1A")
+    assert _FakeCFolder.loads[-1][1] == "FID1A"

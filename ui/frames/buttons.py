@@ -1,4 +1,4 @@
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QVBoxLayout, QFrame
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QVBoxLayout, QFrame, QLabel, QComboBox
 from PySide6.QtCore import Signal
 
 class ButtonFrame(QWidget):
@@ -12,6 +12,7 @@ class ButtonFrame(QWidget):
     automation_clicked = Signal()  # Changed from automation_toggled
     batch_search_clicked = Signal()
     deconvolve_ms_clicked = Signal()
+    detector_selected = Signal(str)  # user picked a channel
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -45,6 +46,20 @@ class ButtonFrame(QWidget):
         self.row1_layout.addWidget(self.next_button)
         self.row1_layout.addWidget(self.integrate_button)
         self.row1_layout.addStretch(1)  # Add stretch to push buttons to the left
+
+        # Detector channel shown; new samples open on the chosen channel when they have it
+        self.detector_label = QLabel("Detector:")
+        self.detector_combo = QComboBox()
+        self.detector_combo.setAccessibleName("Detector channel")
+        self.detector_combo.setMinimumWidth(90)
+        self.detector_combo.setToolTip(
+            "<p>Detector channel to display. Changing it reloads the current sample.</p>"
+            "<p>Samples opened afterwards (folder navigator, Back/Next) open on the same "
+            "channel when they have it; otherwise on their default channel.</p>")
+        self.detector_combo.setEnabled(False)
+        self.detector_combo.textActivated.connect(self.detector_selected)
+        self.row1_layout.addWidget(self.detector_label)
+        self.row1_layout.addWidget(self.detector_combo)
         
         # Create second row frame for automation controls
         self.row2_frame = QFrame()
@@ -76,6 +91,16 @@ class ButtonFrame(QWidget):
         self.layout.addWidget(self.row1_frame)
         self.layout.addWidget(self.row2_frame)
     
+    def set_detectors(self, detectors, current=None):
+        """List the open file's channels and show `current`. Disabled with fewer than two."""
+        self.detector_combo.blockSignals(True)
+        self.detector_combo.clear()
+        self.detector_combo.addItems([str(d) for d in detectors or []])
+        if current in (detectors or []):
+            self.detector_combo.setCurrentIndex(list(detectors).index(current))
+        self.detector_combo.blockSignals(False)
+        self.detector_combo.setEnabled(self.detector_combo.count() > 1)
+
     def enable_export(self, enabled=True):
         """Enable or disable the export button."""
         self.export_button.setEnabled(enabled)

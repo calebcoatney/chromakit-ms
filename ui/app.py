@@ -77,6 +77,14 @@ def _quality_text(peak):
     return text, QColor(0, 90, 160)
 
 
+def _d_folder_channels(d_path):
+    """Detector channels (*.ch names) in an Agilent .D folder, without reading the data."""
+    try:
+        return sorted(f[:-3] for f in os.listdir(d_path) if f.lower().endswith('.ch'))
+    except OSError:
+        return []
+
+
 class _UpdateCheckThread(QThread):
     """Asks GitHub for the latest release once; emits only when there is a usable answer."""
     found = Signal(str, str)
@@ -254,6 +262,9 @@ class ChromaKitApp(QMainWindow):
         self.button_frame.automation_clicked.connect(self.on_automation_clicked)
         self.button_frame.batch_search_clicked.connect(self.run_batch_ms_search)
         self.button_frame.deconvolve_ms_clicked.connect(self._on_deconvolve_ms_clicked)
+        # Channel the user last chose; interactive loads open on it when the file has it
+        self._preferred_detector = QSettings("CalebCoatney", "ChromaKit").value("view/detector_channel", "") or None
+        self.button_frame.detector_selected.connect(self._on_detector_selected)
 
         # Connect RT table signals
         self.rt_table_frame.rt_table_changed.connect(self.on_rt_table_changed)
@@ -305,10 +316,6 @@ class ChromaKitApp(QMainWindow):
         
         # Add a Settings menu after Process menu
         settings_menu = self.menuBar().addMenu("Settings")
-        
-        # Add detector selection option
-        detector_action = settings_menu.addAction("Select Detector Channel...")
-        detector_action.triggered.connect(self.show_detector_selection_dialog)
         
         # Add export settings option
         export_settings_action = settings_menu.addAction("Export Settings...")
@@ -465,6 +472,15 @@ class ChromaKitApp(QMainWindow):
         """The open file's detector channel, or None when no file is open or it is unknown."""
         detector = getattr(self.data_handler, "current_detector", None)
         return detector if detector and detector != "Unknown" else None
+
+    def _on_detector_selected(self, detector):
+        """The user picked a channel: remember it for new samples and reload the shown one on it."""
+        self._preferred_detector = detector
+        QSettings("CalebCoatney", "ChromaKit").setValue("view/detector_channel", detector)
+        folder = getattr(self, 'current_directory_path', None)
+        if folder and detector != self._open_channel():
+            self.on_file_selected(folder, detector=detector)
+            self.status_bar.showMessage(f"Changed detector to {detector}")
 
     def _stamped_method_copy(self):
         """A copy of the current method recording the open channel, for saving.
@@ -1125,11 +1141,16 @@ class ChromaKitApp(QMainWindow):
             
             # Normalize path
             folder_path = os.path.normpath(os.path.abspath(folder_path))
+            # Interactive loads open on the channel the user chose, when this file has it
+            preferred = (self._preferred_detector
+                         if detector is None and not batch_mode else None)
             
             # Branch on folder type: .C (new format) vs .D (legacy Agilent)
             if folder_path.endswith('.C'):
                 self.current_cf = CFolder.open(folder_path)
                 self.current_profile = self.current_cf.profile
+                if preferred and preferred in self.current_cf.get_available_detectors():
+                    detector = preferred
                 from logic.gcxgc_run import MissingModulationPeriod
                 try:
                     data = self.current_cf.load_signal(signal_factor=self.signal_factor, detector=detector)
@@ -1149,6 +1170,8 @@ class ChromaKitApp(QMainWindow):
                 # Legacy .D path — load directly via DataHandler
                 from logic.signal_profiles import SignalProfileRegistry
                 self.current_cf = None
+                if preferred and preferred in _d_folder_channels(folder_path):
+                    detector = preferred
                 result = self.data_handler.load_data_directory(folder_path, detector=detector)
                 chrom = result['chromatogram']
                 tic = result.get('tic', {})
@@ -1177,6 +1200,9 @@ class ChromaKitApp(QMainWindow):
             
             # Set current directory path (for legacy compatibility)
             self.current_directory_path = folder_path
+            available = (self.current_cf.get_available_detectors() if self.current_cf is not None
+                         else _d_folder_channels(folder_path))
+            self.button_frame.set_detectors(available, self._open_channel())
             
             # Sync data_handler state so downstream code that checks
             # data_handler.current_directory_path / has_ms_data keeps working
@@ -4546,7 +4572,7 @@ class ChromaKitApp(QMainWindow):
                 # Basic peak info
                 self.results_table.setItem(i, 0, QTableWidgetItem(str(peak.peak_number)))
                 self.results_table.setItem(i, 1, QTableWidgetItem(f"{peak.retention_time:.3f}"))
-                self.results_table.setItem(i, 2, QTableWidgetItem(f"{peak.area:.1f}"))
+                self.results_table.setItem(i, 2, QTableWidgetItem(f"{peak.area:.0f}"))
                 self.results_table.setItem(i, 3, QTableWidgetItem(f"{peak.width:.3f}"))
                 
                 # Add compound info if available - use notebook's field names
@@ -5022,87 +5048,6 @@ class ChromaKitApp(QMainWindow):
             self.status_bar.showMessage(error_msg)
             print(f"Error toggling MS data: {str(e)}")
     
-    def show_detector_selection_dialog(self):
-        """Show dialog for selecting which detector channel to use."""
-        # Check if we have data loaded
-        if not hasattr(self.data_handler, 'current_directory_path') or not self.data_handler.current_directory_path:
-            QMessageBox.warning(self, "No Data Loaded", "Please load a data file first.")
-            return
-        
-        # Get available detectors (works for both .C and .D paths)
-        if hasattr(self, 'current_cf') and self.current_cf is not None:
-            detectors = self.current_cf.get_available_detectors()
-        else:
-            detectors = self.data_handler.get_available_detectors()
-        if not detectors:
-            QMessageBox.warning(self, "No Detectors", "No detector channels found in the current data.")
-            return
-        
-        # Get current detector
-        current_detector = self.data_handler.current_detector
-        
-        # Create dialog directly without importing
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Select Detector Channel")
-        dialog.resize(300, 150)
-        
-        # Create layout
-        layout = QVBoxLayout(dialog)
-        
-        # Add info label
-        info_label = QLabel("Select which detector channel to display:")
-        layout.addWidget(info_label)
-        
-        # Create detector dropdown
-        detector_combo = QComboBox()
-        detector_combo.addItems(detectors)
-        if current_detector in detectors:
-            index = detectors.index(current_detector)
-            detector_combo.setCurrentIndex(index)
-        layout.addWidget(detector_combo)
-        
-        # Add note about reloading
-        note_label = QLabel("Note: Changing the detector will reload the current data.")
-        note_label.setStyleSheet("color: #666;")
-        layout.addWidget(note_label)
-        
-        # Add buttons
-        button_box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        button_box.accepted.connect(dialog.accept)
-        button_box.rejected.connect(dialog.reject)
-        layout.addWidget(button_box)
-        
-        # Show dialog
-        result = dialog.exec()
-        
-        # If accepted, update detector and reload data
-        if result == QDialog.Accepted:
-            selected_detector = detector_combo.currentText()
-            if selected_detector != current_detector:
-                # Store existing peak data if available
-                had_integrated_peaks = hasattr(self.plot_frame, 'integrated_peaks') and self.plot_frame.integrated_peaks
-                integration_results = None
-                if had_integrated_peaks:
-                    # Save existing integration results
-                    integration_results = {
-                        'peaks': self.plot_frame.integrated_peaks,
-                        'x_peaks': self.plot_frame.x_peaks,
-                        'y_peaks': self.plot_frame.y_peaks,
-                        'baseline_peaks': self.plot_frame.baseline_peaks
-                    }
-                
-                # Update detector and reload data
-                self.data_handler.current_detector = selected_detector
-                self.status_bar.showMessage(f"Changed detector to {selected_detector}")
-
-                # Reload current data with new detector
-                if hasattr(self, 'current_directory_path') and self.current_directory_path:
-                    self.on_file_selected(self.current_directory_path, detector=selected_detector)
-
-                    # Reapply integration results if they existed
-                    if had_integrated_peaks and integration_results:
-                        self.plot_frame.shade_integration_areas(integration_results)
-
     def show_export_settings_dialog(self):
         """Show the export settings dialog."""
         dialog = ExportSettingsDialog(self)

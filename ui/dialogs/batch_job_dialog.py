@@ -251,7 +251,7 @@ class BatchJobDialog(QDialog):
         self.per_detector_check.setToolTip(
             "Every sample is processed once per detector listed here, using that "
             "detector's method. Results are saved per detector. When unchecked, "
-            "the detector selected in Settings → Select Detector Channel and the "
+            "the detector selected next to the Integrate button and the "
             "current method are used."
         )
         group_layout.addWidget(self.per_detector_check)
