@@ -511,23 +511,7 @@ def test_editor_fits_narrow_pane_with_baseline_and_partway_open(qtbot, spec):
     for g in ed.groups.values():
         g.set_expanded(True)
     pane.show()
-    # TEMP diagnostic for Windows CI, remove before merge
-    from PySide6.QtWidgets import QApplication, QWidget as _W
-    app = QApplication.instance()
-    kids = sorted(((w.minimumSizeHint().width(), type(w).__name__, w.objectName(),
-                    w.text()[:40] if hasattr(w, 'text') and callable(w.text) else '')
-                   for w in ed.findChildren(_W) if w.isVisible()), reverse=True)[:15]
-    from PySide6.QtGui import QFontMetrics, QFontInfo
-    fm = QFontMetrics(app.font())
-    widest = max((w for w in ed.findChildren(_W) if w.isVisible() and type(w).__name__ == 'OverrideGroup'),
-                 key=lambda w: w.minimumSizeHint().width())
-    inner = sorted(((w.minimumSizeHint().width(), type(w).__name__,
-                     w.text()[:30] if hasattr(w, 'text') and callable(w.text) else '')
-                    for w in widest.findChildren(_W) if w.isVisible()), reverse=True)[:12]
-    diag = (f"font={app.font().family()} real={QFontInfo(app.font()).family()} {app.font().pointSizeF()}pt "
-            f"avgchar={fm.averageCharWidth()} x12={fm.horizontalAdvance('x'*12)} h={fm.height()} "
-            f"dpi={pane.logicalDpiX()} style={app.style().objectName()} kids={kids} inner={inner}")
-    assert ed.minimumSizeHint().width() <= PANE_WIDTH, diag
+    assert ed.minimumSizeHint().width() <= PANE_WIDTH
     assert ed.sizeHint().width() <= PANE_WIDTH
     assert not ed.save_button.visibleRegion().isEmpty()
     assert not ed.cancel_button.visibleRegion().isEmpty()

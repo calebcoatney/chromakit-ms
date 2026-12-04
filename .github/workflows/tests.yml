@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 30
     env:
       QT_QPA_PLATFORM: offscreen
+      # offscreen finds no fonts on Windows (every glyph a 12 px box); give it the system's
+      QT_QPA_FONTDIR: C:\Windows\Fonts
     steps:
       - uses: actions/checkout@v5
 

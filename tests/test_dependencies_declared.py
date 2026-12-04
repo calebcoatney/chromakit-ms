@@ -44,7 +44,8 @@ def test_every_shipped_import_is_declared():
 
 
 def test_no_declared_dependency_is_unused():
-    used = {DIST.get(m, m).lower() for m in _imports()} | {"uvicorn", "fastapi"}
+    # opentelemetry-api is declared only to cap a version that breaks fastapi (see setup.py)
+    used = {DIST.get(m, m).lower() for m in _imports()} | {"uvicorn", "fastapi", "opentelemetry-api"}
     unused = sorted(d for d in _declared() if d not in used)
     assert unused == []
 
