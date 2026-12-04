@@ -3,6 +3,8 @@
 
 # Web framework
 fastapi>=0.104.0
+# shortcut: 1.46.0 breaks fastapi 0.165's telemetry (TypeError on every request, 2026-12-04); see setup.py
+opentelemetry-api<1.46
 uvicorn[standard]>=0.24.0
 pydantic>=2.5.0
 
