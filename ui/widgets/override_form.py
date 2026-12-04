@@ -44,6 +44,7 @@ _BASELINE_METHODS = (
     ("mixture_model - Mixture Model", "mixture_model"),
     ("irsqr - Spline Quantile Regression", "irsqr"),
     ("fastchrom - FastChrom's Baseline", "fastchrom"),
+    ("masked - Stiff baseline with peaks masked out", "masked"),
 )
 _SMOOTH_METHODS = (("Whittaker", "whittaker"), ("Savitzky-Golay", "savgol"))
 
@@ -55,6 +56,7 @@ SECTION_FIELDS = {
         FieldSpec('baseline_offset', 'Baseline Offset:', 'float'),
         FieldSpec('fastchrom.half_window', 'Half Window:', 'int'),
         FieldSpec('fastchrom.smooth_half_window', 'Smooth Half Window:', 'int'),
+        FieldSpec('stiffness_min', 'Stiffness (min):', 'float'),
     ),
     'smoothing': (
         FieldSpec('enabled', 'Enable Smoothing', 'bool'),

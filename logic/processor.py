@@ -8,6 +8,7 @@ from scipy.signal import medfilt, savgol_filter, find_peaks
 from scipy.optimize import curve_fit
 from pybaselines import Baseline
 
+from logic.masked_baseline import masked_baseline
 from logic.windows import (apex_clamp, blend_points, merge_overrides, overrides_any,
                            dedupe_v1_break_points, resolve_break_points, resolve_windows, section_overrides,
                            shared_edge_neighbour, stitch_smoothed, window_at, window_params)
@@ -766,6 +767,7 @@ class ChromatogramProcessor:
             
             if seg.fit:
                 seg_method, seg_lam, seg_fc, seg_offset = method, lam, fastchrom_params, baseline_offset
+                seg_stiff = (baseline_params or {}).get('stiffness_min', 0.5)
                 if baseline_params is not None:
                     cfg = merge_overrides(
                         baseline_params,
@@ -776,11 +778,13 @@ class ChromatogramProcessor:
                         continue
                     seg_method, seg_lam = cfg['method'], cfg['lambda']
                     seg_fc, seg_offset = cfg.get('fastchrom'), cfg.get('baseline_offset', 0.0)
+                    seg_stiff = cfg.get('stiffness_min', 0.5)
                 print(f"  Baseline segment [{seg.start}:{seg.end}] (fit, length={len(seg_y)})")
                 seg_baseline, seg_corrected = self._apply_baseline_correction_single(
                     seg_y, method=seg_method, lam=seg_lam,
                     fastchrom_params=seg_fc,
                     baseline_offset=seg_offset,
+                    x=x[seg.start:seg.end], stiffness_min=seg_stiff,
                 )
             else:
                 print(f"  Baseline segment [{seg.start}:{seg.end}] (masked, NaN, length={len(seg_y)})")
@@ -805,8 +809,12 @@ class ChromatogramProcessor:
         
         return full_baseline, full_corrected
     
-    def _apply_baseline_correction_single(self, y, method="asls", lam=1e6, fastchrom_params=None, baseline_offset=0.0):
-        """Apply baseline correction to a single signal segment."""
+    def _apply_baseline_correction_single(self, y, method="asls", lam=1e6, fastchrom_params=None, baseline_offset=0.0, x=None, stiffness_min=0.5):
+        """Apply baseline correction to a single signal segment.
+
+        ``x`` (minutes) and ``stiffness_min`` are used only by the ``masked``
+        method, whose stiffness is set in minutes rather than points.
+        """
         # A fresh fitter per segment: pybaselines binds a fitter to the length
         # of the first array it fits.
         fitter = Baseline()
@@ -835,7 +843,16 @@ class ChromatogramProcessor:
         
         data_length = len(y)
         print(f"Applying baseline correction with method={method}, lambda={lam}, data length={data_length}")
-        
+
+        if method == "masked":
+            # Needs the time axis; a bad setting or a fully masked trace raises
+            # rather than falling back to another method.
+            if x is None:
+                raise ValueError("baseline method 'masked' needs the time axis (x)")
+            baseline, _ = masked_baseline(x, y, stiffness_min=stiffness_min)
+            baseline = baseline - baseline_offset
+            return baseline, y - baseline
+
         if method not in methods:
             print(f"Unknown baseline method: {method}, falling back to asls")
             # Fallback to asls if method not recognized

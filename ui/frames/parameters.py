@@ -151,6 +151,7 @@ class ParametersFrame(QWidget):
                 'lambda': 1e4,      # Changed from 1e6 to 1e4
                 'asymmetry': 0.01,
                 'baseline_offset': 0.0,
+                'stiffness_min': 0.5,  # masked only
                 'break_points': [],  # List of {'time': float, 'tolerance': float}
                 'fastchrom': {
                     'half_window': None,
@@ -515,6 +516,7 @@ class ParametersFrame(QWidget):
         self.baseline_algorithm.addItem("mixture_model - Mixture Model", "mixture_model")
         self.baseline_algorithm.addItem("irsqr - Spline Quantile Regression", "irsqr")
         self.baseline_algorithm.addItem("fastchrom - FastChrom's Baseline", "fastchrom")
+        self.baseline_algorithm.addItem("masked - Stiff baseline with peaks masked out", "masked")
         
         # Set current method
         index = self.baseline_algorithm.findData(self.current_params['baseline']['method'])
@@ -590,6 +592,23 @@ class ParametersFrame(QWidget):
         fc_layout.addRow("Smooth Half Window:", self.fc_smooth_half_window)
         
         form_layout.addRow("", self.fastchrom_container)
+
+        # Masked-specific parameter: stiffness in minutes (lambda is not used)
+        self.masked_container = QWidget()
+        mk_layout = QFormLayout(self.masked_container)
+        mk_layout.setContentsMargins(0, 0, 0, 0)
+        self.masked_stiffness = QDoubleSpinBox()
+        self.masked_stiffness.setRange(0.05, 20.0)
+        self.masked_stiffness.setSingleStep(0.1)
+        self.masked_stiffness.setDecimals(2)
+        self.masked_stiffness.setSuffix(" min")
+        self.masked_stiffness.setValue(self.current_params['baseline'].get('stiffness_min', 0.5))
+        self.masked_stiffness.setToolTip(
+            "Shortest period the baseline follows, in minutes. Slower drift is followed as baseline;\n"
+            "anything faster that rises above the noise is masked out as signal.")
+        self.masked_stiffness.valueChanged.connect(self._on_masked_stiffness_changed)
+        mk_layout.addRow("Stiffness:", self.masked_stiffness)
+        form_layout.addRow("", self.masked_container)
         # Update lambda and fastchrom control visibility based on method
         self.update_lam_visibility()
         
@@ -1542,6 +1561,7 @@ class ParametersFrame(QWidget):
         
         # Only show fastchrom controls for fastchrom
         self.fastchrom_container.setVisible(method == "fastchrom")
+        self.masked_container.setVisible(method == "masked")
     
     def _update_smoothing_method_visibility(self):
         """Show/hide controls based on selected smoothing method and median toggle"""
@@ -1697,7 +1717,7 @@ class ParametersFrame(QWidget):
         """
         enabled = self.baseline_enabled.isChecked()
         for w in (self.baseline_algorithm, self.lam_container, self.fastchrom_container,
-                  self.baseline_offset_input, self.break_point_frame):
+                  self.masked_container, self.baseline_offset_input, self.break_point_frame):
             w.setEnabled(enabled)
 
     def _on_baseline_toggled(self, state):
@@ -1729,6 +1749,11 @@ class ParametersFrame(QWidget):
         self.update_lam_visibility()
         self.parameters_changed.emit(self.current_params)
     
+    def _on_masked_stiffness_changed(self, value):
+        """Handle masked-baseline stiffness change"""
+        self.current_params['baseline']['stiffness_min'] = float(value)
+        self.parameters_changed.emit(self.current_params)
+
     def _on_fastchrom_param_changed(self, value):
         """Handle fastchrom parameter change"""
         hw = self.fc_half_window.value()

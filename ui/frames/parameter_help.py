@@ -121,7 +121,11 @@ PARAMETER_HELP = {
             "baselines.<br>"
             "• <b>fastchrom</b>: finds flat, low-variance regions and interpolates "
             "between them. Similar to commercial software; uses its own window "
-            "settings instead of λ."
+            "settings instead of λ.<br>"
+            "• <b>masked</b>: a stiff smooth curve fitted only where there is no peak. "
+            "Anything that rises above the noise faster than the Stiffness setting "
+            "(minutes) is masked out, so the baseline cannot rise into small peaks. "
+            "Use a break point at a sharp step (valve switch). λ is not used."
         ),
         "Lambda (\u03bb):": (
             "<b>Baseline λ (stiffness)</b> (log10 scale)<br>"
