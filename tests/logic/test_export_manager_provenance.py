@@ -17,7 +17,7 @@ def test_method_record_in_a_batch_names_the_rows_method_file(tmp_path):
     app = SimpleNamespace(current_method=ChromaMethod.from_file(row), current_method_path=mine,
                           _batch_method_path=str(row))
     rec = ExportManager(app).current_method_record()
-    assert (rec["name"], rec["file"], rec["file_matches"]) == ("row", str(row), True)
+    assert (rec["name"], rec["file"], rec["file_matches"]) == ("row", row.name, True)
 
 
 def test_method_record_outside_a_batch_names_the_loaded_file(tmp_path):
@@ -25,7 +25,7 @@ def test_method_record_outside_a_batch_names_the_loaded_file(tmp_path):
     app = SimpleNamespace(current_method=ChromaMethod.from_file(mine), current_method_path=mine,
                           _batch_method_path=None)
     rec = ExportManager(app).current_method_record()
-    assert (rec["file"], rec["file_matches"]) == (str(mine), True)
+    assert (rec["file"], rec["file_matches"]) == (mine.name, True)
 
 
 def test_ms_search_provenance_records_library_options_and_shift():
@@ -33,7 +33,7 @@ def test_ms_search_provenance_records_library_options_and_shift():
                             loaded_library={"library": "/l/NIST14.json", "preselector": "/l/p.pkl", "w2v": None},
                             ms_toolkit=SimpleNamespace(mz_shift=0))
     assert ms_search_provenance(frame) == {
-        "library": "/l/NIST14.json", "preselector": "/l/p.pkl", "w2v": None,
+        "library": "NIST14.json", "preselector": "p.pkl", "w2v": None,
         "options": {"weighting": "NIST11"}, "mz_shift": 0}
 
 
@@ -59,5 +59,5 @@ def test_ms_search_export_records_the_search_and_keeps_the_integration_method(tm
     app.current_method, app.current_method_path = ChromaMethod(name="other", signal_type="gcms"), None
     assert em.export_after_ms_search([], str(c), "FID1A")["json"] is True
     doc = json.loads((c / "results" / "S-01 - FID1A.json").read_text())
-    assert (doc["chromakit_method"]["name"], doc["chromakit_method"]["file"]) == ("mine", str(mine))
-    assert doc["ms_search"]["library"] == "/l/NIST14.json"
+    assert (doc["chromakit_method"]["name"], doc["chromakit_method"]["file"]) == ("mine", mine.name)
+    assert doc["ms_search"]["library"] == "NIST14.json"

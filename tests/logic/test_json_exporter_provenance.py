@@ -35,7 +35,7 @@ def test_method_provenance_names_the_file_it_was_loaded_from(tmp_path):
     _method().to_file(path)
     prov = method_provenance(ChromaMethod.from_file(path), path)
     assert prov["name"] == "F150 FID"
-    assert prov["file"] == str(path)
+    assert prov["file"] == path.name
     assert prov["file_matches"] is True
     assert len(prov["sha256"]) == 64
 
@@ -45,7 +45,7 @@ def test_method_provenance_flags_a_method_edited_since_it_was_loaded(tmp_path):
     _method().to_file(path)
     edited = _method(min_prominence=100.0)
     prov = method_provenance(edited, path)
-    assert prov["file"] == str(path)
+    assert prov["file"] == path.name
     assert prov["file_matches"] is False
     assert prov["sha256"] != method_provenance(ChromaMethod.from_file(path), path)["sha256"]
 

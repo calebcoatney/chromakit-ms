@@ -63,5 +63,5 @@ def test_run_records_the_method_file_in_the_results_json(c_folder, tmp_path):
     doc = json.loads(open(resp.json()["output_files"][0]).read())
     assert doc["chromakit_version"] == __version__
     assert doc["chromakit_method"]["name"] == "microgc"
-    assert doc["chromakit_method"]["file"] == method_path
+    assert doc["chromakit_method"]["file"] == os.path.basename(method_path)  # name only: no directories, no user name
     assert doc["chromakit_method"]["file_matches"] is True

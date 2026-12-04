@@ -364,7 +364,7 @@ def test_batch_method_file_is_recorded_until_the_batch_ends(qtbot, tmp_path):
     row = tmp_path / "front.chromethod"
     ChromaMethod(name="front", signal_type="gc").to_file(row)
     app.apply_batch_method(ChromaMethod.from_file(row), method_path=str(row))
-    assert app.export_manager.current_method_record()["file"] == str(row)
+    assert app.export_manager.current_method_record()["file"] == row.name
     app.apply_batch_method(None)
     assert app._batch_method_path is None
     app.apply_batch_method(ChromaMethod.from_file(row), method_path=str(row))

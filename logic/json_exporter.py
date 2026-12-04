@@ -211,9 +211,10 @@ def method_provenance(method: Any, path: Optional[str] = None) -> Dict[str, Any]
 
     ``sha256`` hashes the method's settings (not the file bytes, and not its
     save time), so it is equal for every copy of the same method. ``file`` is
-    the path it was loaded from, or None if it was never saved; ``file_matches``
-    says whether that file still holds these settings (False once the method
-    was edited after loading, None with no file).
+    the name of the file it was loaded from, without its directory (paths carry
+    user names into shared results), or None if it was never saved;
+    ``file_matches`` says whether that file still holds these settings (False
+    once the method was edited after loading, None with no file).
     """
     from logic.method import ChromaMethod
 
@@ -229,7 +230,7 @@ def method_provenance(method: Any, path: Optional[str] = None) -> Dict[str, Any]
         except (OSError, ValueError):
             file_matches = False   # moved, deleted or no longer a valid method
     return {"name": method.name, "sha256": digest,
-            "file": str(path) if path is not None else None, "file_matches": file_matches}
+            "file": os.path.basename(path) if path is not None else None, "file_matches": file_matches}
 
 
 def _record_provenance(result_data: dict, chromakit_method: Optional[dict],

@@ -11,11 +11,14 @@ from typing import List, Any, Optional
 
 
 def ms_search_provenance(ms_frame) -> Optional[dict]:
-    """Record of the library and settings behind an MS search, or None if no library is loaded."""
+    """Record of the library and settings behind an MS search, or None if no library is loaded.
+
+    Files are recorded by name, without their directories: paths carry user names into shared results.
+    """
     loaded = getattr(ms_frame, 'loaded_library', None)
     if not loaded:
         return None
-    return {**loaded,
+    return {**{k: os.path.basename(v) if v else v for k, v in loaded.items()},
             'options': dict(getattr(ms_frame, 'search_options', None) or {}),
             'mz_shift': getattr(getattr(ms_frame, 'ms_toolkit', None), 'mz_shift', 0)}
 
