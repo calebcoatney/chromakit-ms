@@ -86,6 +86,7 @@ class BaselineOverrides(BaseModel):
     baseline_offset: Optional[float] = None
     fastchrom: Optional["FastchromParams"] = None
     asymmetry: Optional[float] = None  # no-op: the processor ignores baseline.asymmetry too
+    stiffness_min: Optional[float] = Field(default=None, gt=0)
 
     model_config = {"populate_by_name": True, "extra": "forbid"}
 
@@ -153,9 +154,13 @@ class BaselineParams(BaseModel):
     show_corrected: bool = False
     method: str = Field(
         default="arpls",
-        description="asls|arpls|airpls|imodpoly|modpoly|snip|mixture_model|irsqr|fastchrom",
+        description="asls|arpls|airpls|imodpoly|modpoly|snip|mixture_model|irsqr|fastchrom|masked",
     )
     lambda_: float = Field(default=1e4, alias="lambda")
+    stiffness_min: float = Field(
+        default=0.5, gt=0,
+        description="masked only: shortest period (minutes) the baseline follows; peaks are masked out of the fit",
+    )
     asymmetry: float = 0.01
     baseline_offset: float = Field(default=0.0)
     break_points: Optional[List[BreakPoint]] = Field(default=None)
