@@ -195,9 +195,9 @@ RIDER_DEFAULTS = {
     'skim_valley_ratio': 20.0,
     'skim_tail_bend': 1.10,
     'skim_chain_min_tail': 0.15,
+    'skim_parent_floor_frac': 0.0025,  # signal must stay above this fraction of h_p between parent and child
     'skim_flag_band': 0.05,
 }
-PARENT_FLOOR_FRAC = 0.0025     # signal must stay above this fraction of h_p between parent and child
 NO_NEXT_CAP_MIN = 2.0          # min; how far past the last apex a rider's cap may be searched
 
 
@@ -260,13 +260,28 @@ def _near_threshold(tests, band: float) -> bool:
     return False
 
 
+def _earlier_taller(y: np.ndarray, earlier: List[int], calls: Dict[int, "RiderCall"], h_c: float,
+                    default: int) -> int:
+    """The nearest apex in `earlier` taller than `h_c`, or `default` when there is none.
+
+    A skimmed rider found this way gives way to its own parent (skims are not nested).
+    """
+    for r in reversed(earlier):
+        if y[r] > h_c:
+            rc = calls.get(r)
+            return rc.parent if rc is not None and rc.decision == 'skim' else r
+    return default
+
+
 def classify_riders(x: np.ndarray, y: np.ndarray, apexes: np.ndarray, metadata: List[dict],
                     defaults: Optional[dict], windows: List[dict], negative: set,
                     group_spans: List[Tuple[int, int]]) -> Dict[int, RiderCall]:
     """Decide split or skim for every child peak, in RT order. Keyed by the child's apex index.
 
     `apexes` are sorted indices (kept peaks plus range-excluded apexes) and `metadata[i]` belongs to
-    `apexes[i]`. `negative` holds apex indices of negative peaks; `group_spans` are `(start, end)` index
+    `apexes[i]`. Without a user parent, the parent is the previous apex (or, along a skim chain, that
+    rider's parent); when that peak is not taller than the child, the nearest earlier taller apex is
+    used instead. `negative` holds apex indices of negative peaks; `group_spans` are `(start, end)` index
     spans of peak groups. Pairs that fail the always-required checks (parent after child or not taller,
     valley not before the child's apex, tail back to baseline between them) get no call. A shoulder's
     split point outside (parent, child) raises for a user or suggested split and is ignored (valley
@@ -302,6 +317,8 @@ def classify_riders(x: np.ndarray, y: np.ndarray, apexes: np.ndarray, metadata: 
             if prev is not None and prev.decision == 'skim' and prev.tail is not None:
                 if float(prev.tail(x[c])) >= cfg['skim_chain_min_tail'] * h_c:
                     p = prev.parent
+            if not y[p] > h_c:
+                p = _earlier_taller(y, apexes[:k], calls, h_c, p)
 
         # 2. valley
         v = None
@@ -330,7 +347,8 @@ def classify_riders(x: np.ndarray, y: np.ndarray, apexes: np.ndarray, metadata: 
         # sample is unknown, not a return to baseline: the pair still gets a call, and plan_skims
         # splits a skim whose bound is NaN, with a warning.
         # The valley must come before the child's apex: a lowest point at the apex is no valley.
-        if not (p < c and v < c and h_p > h_c and not np.any(y[p:c + 1] <= PARENT_FLOOR_FRAC * h_p)):
+        if not (p < c and v < c and h_p > h_c
+                and not np.any(y[p:c + 1] <= cfg['skim_parent_floor_frac'] * h_p)):
             continue
         nxt = apexes[k + 1] if k + 1 < len(apexes) else None
         if nxt is not None:

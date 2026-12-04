@@ -89,6 +89,7 @@ SECTION_FIELDS = {
         FieldSpec('skim_max_valley_frac', 'Max valley fraction:', 'float'),
         FieldSpec('skim_valley_ratio', 'Valley ratio:', 'float'),
         FieldSpec('skim_tail_bend', 'Tail bend:', 'float'),
+        FieldSpec('skim_parent_floor_frac', 'Parent floor fraction:', 'float'),
     ),
 }
 

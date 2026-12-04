@@ -101,6 +101,7 @@ class RiderOverrides(BaseModel):
     skim_valley_ratio: Optional[float] = Field(None, ge=1)
     skim_tail_bend: Optional[float] = Field(None, gt=0)
     skim_chain_min_tail: Optional[float] = Field(None, ge=0, le=1)
+    skim_parent_floor_frac: Optional[float] = Field(None, ge=0, le=1)
     skim_flag_band: Optional[float] = Field(None, ge=0)
 
 
@@ -233,6 +234,8 @@ class RiderParams(BaseModel):
     skim_valley_ratio: float = Field(20.0, ge=1)
     skim_tail_bend: float = Field(1.10, gt=0)
     skim_chain_min_tail: float = Field(0.15, ge=0, le=1)
+    # Signal between parent and child must stay above this fraction of the parent's height
+    skim_parent_floor_frac: float = Field(0.0025, ge=0, le=1)
     skim_flag_band: float = Field(0.05, ge=0)
 
 

@@ -1330,7 +1330,16 @@ class ParametersFrame(QWidget):
         ("skim_max_valley_frac_spin", "skim_max_valley_frac", "Max valley fraction:", 0.01, 1.0, 0.05, 2),
         ("skim_valley_ratio_spin", "skim_valley_ratio", "Valley ratio:", 1.0, 1000.0, 1.0, 1),
         ("skim_tail_bend_spin", "skim_tail_bend", "Tail bend:", 0.01, 10.0, 0.01, 2),
+        ("skim_chain_min_tail_spin", "skim_chain_min_tail", "Chain min tail:", 0.0, 1.0, 0.01, 2),
+        ("skim_parent_floor_frac_spin", "skim_parent_floor_frac", "Parent floor fraction:",
+         0.0, 1.0, 0.0005, 4),
     ]
+    _RIDER_TOOLTIPS = {
+        "skim_chain_min_tail": "A peak after a skimmed rider is skimmed off the same parent's tail when that\n"
+                               "tail is still at least this fraction of the peak's height.",
+        "skim_parent_floor_frac": "No skim when the signal between parent and child drops to this fraction\n"
+                                  "of the parent's height (the tail is back at baseline).",
+    }
 
     def _init_tail_skim_controls(self):
         """Initialize tail skim controls (small peak riding on a larger peak's tail)."""
@@ -1372,6 +1381,8 @@ class ParametersFrame(QWidget):
             spin.setSingleStep(step)
             spin.setValue(rider[key])
             spin.valueChanged.connect(lambda v, k=key: self._on_rider_value_changed(k, v))
+            if key in self._RIDER_TOOLTIPS:
+                spin.setToolTip(self._RIDER_TOOLTIPS[key])
             setattr(self, attr, spin)
             adv.addRow(label, spin)
         self.skim_advanced_frame.setToolTip("Applies in Automatic mode only")

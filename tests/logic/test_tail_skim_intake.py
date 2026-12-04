@@ -30,6 +30,14 @@ def test_rider_defaults_match_method_model():
     assert RIDER_DEFAULTS == RiderParams().model_dump()
 
 
+def test_parent_floor_frac_gates_the_pair():
+    pair = rider_on_tail(1.0, 3.0)
+    p, c = pair['apex'], pair['child_apex']
+    lowest = float(np.min(pair['y'][p:c + 1]) / pair['y'][p])
+    assert only_call(pair).decision == 'skim'
+    assert run(pair, defaults={**AUTO, 'skim_parent_floor_frac': lowest * 1.01}) == {}
+
+
 def test_rider_settings_none_defaults_is_split():
     assert rider_settings_at(None, [], 1.0) == {**RIDER_DEFAULTS, 'rider_integration': 'split'}
 
@@ -126,6 +134,15 @@ def test_chain_keeps_parent_while_tail_real():
     first, second = calls[pair['child_apex']], calls[c2]
     assert first.decision == 'skim'
     assert second.parent == pair['apex']
+
+
+def test_child_taller_than_previous_rider_looks_back_for_parent():
+    """A child taller than the rider before it is judged against the nearest earlier taller peak."""
+    pair, c2 = _two_riders(0.2, 3.0, 12.0, 5.0)
+    y = pair['y']
+    assert y[c2] > y[pair['child_apex']]
+    calls = run(pair, extra_apexes=[c2])
+    assert calls[c2].parent == pair['apex']
 
 
 def test_chain_ends_when_tail_dies():
