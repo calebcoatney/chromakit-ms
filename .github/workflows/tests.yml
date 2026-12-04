@@ -1,0 +1,33 @@
+name: Tests
+
+# Runs the test suite on every pull request into main, on Windows (where most users are).
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      QT_QPA_PLATFORM: offscreen
+      # offscreen finds no fonts on Windows (every glyph a 12 px box); give it the system's
+      QT_QPA_FONTDIR: C:\Windows\Fonts
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[ms] -r api/requirements.txt pytest pytest-qt httpx
+
+      - name: Test
+        run: pytest tests -q
