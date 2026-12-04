@@ -163,6 +163,8 @@ class ParametersFrame(QWidget):
                 'min_prominence': 1e5,  # Changed from 0.5 to 1e5
                 'min_height': 0.0,
                 'min_width': 0.0,
+                'area_reject': 0.0,  # Peaks with a smaller area are not reported; 0 = off
+                'area_reject_events': [],  # Timed changes: [{'time': min, 'value': area}]
                 'range_filters': []  # Mirror of peak_windows spans (kept for older code paths)
             },
             'peak_splitting': {
@@ -708,6 +710,36 @@ class ParametersFrame(QWidget):
         )
         self.min_width_entry.editingFinished.connect(self._on_min_width_changed)
         form_layout.addRow("Min Width (samples):", self.min_width_entry)
+
+        # Area Reject: initial value plus timed changes, applied to integrated areas
+        self.area_reject_spin = QDoubleSpinBox()
+        self.area_reject_spin.setRange(0.0, 1e12)
+        self.area_reject_spin.setDecimals(0)
+        self.area_reject_spin.setSpecialValueText("0 (off)")
+        self.area_reject_spin.setKeyboardTracking(False)
+        self.area_reject_spin.setValue(float(self.current_params['peaks'].get('area_reject') or 0.0))
+        self.area_reject_spin.setToolTip(
+            "Integrated peaks with a smaller area are not reported (same units as the Area column).\n"
+            "Timed events below change the value from their time on. 0 = off.")
+        self.area_reject_spin.valueChanged.connect(self._on_area_reject_changed)
+        form_layout.addRow("Area Reject:", self.area_reject_spin)
+
+        self.area_reject_table = QTableWidget(0, 3)
+        self.area_reject_table.setHorizontalHeaderLabels(["Time (min)", "New Area Reject", ""])
+        self.area_reject_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.area_reject_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        self.area_reject_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        self.area_reject_table.setSelectionMode(QAbstractItemView.NoSelection)
+        self.area_reject_table.setToolTip(
+            "Timed Area Reject: from each time on, the new value replaces the previous one.\n"
+            "An event inside a peak applies to the whole peak.")
+        _fix_table_height(self.area_reject_table, rows=2)
+        form_layout.addRow(self.area_reject_table)
+        self.add_area_reject_btn = QPushButton("+ Add Timed Area Reject")
+        self.add_area_reject_btn.clicked.connect(lambda: self._add_area_reject_row())
+        for ev in self.current_params['peaks'].get('area_reject_events') or []:
+            self._add_area_reject_row(ev['time'], ev['value'], notify=False)
+        form_layout.addRow(self.add_area_reject_btn)
 
         # ── Peak Splitting sub-controls (visible only in peak_splitting mode) ──
 
@@ -1584,6 +1616,9 @@ class ParametersFrame(QWidget):
         self.prominence_entry.setEnabled(enabled)
         self.peak_mode_combo.setEnabled(enabled)
         self.min_width_entry.setEnabled(enabled)
+        self.area_reject_spin.setEnabled(enabled)
+        self.area_reject_table.setEnabled(enabled)
+        self.add_area_reject_btn.setEnabled(enabled)
         self.peak_splitting_controls_frame.setVisible(enabled and is_peak_splitting)
 
     def _update_shoulder_controls_state(self):
@@ -1867,6 +1902,54 @@ class ParametersFrame(QWidget):
         # A row left at its defaults is still part of the method.
         if notify:
             self._on_peak_splitting_windows_changed()
+
+    def _on_area_reject_changed(self, value):
+        self.current_params['peaks']['area_reject'] = float(value)
+        self.parameters_changed.emit(self.current_params)
+
+    def _add_area_reject_row(self, time=0.0, value=0.0, notify=True):
+        """Add a timed Area Reject event row."""
+        table = self.area_reject_table
+        row = table.rowCount()
+        table.insertRow(row)
+        time_spin = QDoubleSpinBox()
+        time_spin.setDecimals(3)
+        time_spin.setRange(0, 650)
+        time_spin.setKeyboardTracking(False)
+        time_spin.setValue(float(time))
+        time_spin.valueChanged.connect(self._on_area_reject_events_changed)
+        table.setCellWidget(row, 0, time_spin)
+        value_spin = QDoubleSpinBox()
+        value_spin.setDecimals(0)
+        value_spin.setRange(0.0, 1e12)
+        value_spin.setKeyboardTracking(False)
+        value_spin.setValue(float(value))
+        value_spin.valueChanged.connect(self._on_area_reject_events_changed)
+        table.setCellWidget(row, 1, value_spin)
+        del_btn = QPushButton("✕")
+        del_btn.setFixedWidth(30)
+        del_btn.clicked.connect(lambda checked=False, w=del_btn: self._remove_area_reject_row(w))
+        table.setCellWidget(row, 2, del_btn)
+        if notify:
+            self._on_area_reject_events_changed()
+
+    def _remove_area_reject_row(self, del_btn):
+        table = self.area_reject_table
+        for r in range(table.rowCount()):
+            if table.cellWidget(r, 2) is del_btn:
+                table.removeRow(r)
+                break
+        self._on_area_reject_events_changed()
+
+    def _on_area_reject_events_changed(self, _=None):
+        table = self.area_reject_table
+        events = []
+        for r in range(table.rowCount()):
+            t, v = table.cellWidget(r, 0), table.cellWidget(r, 1)
+            if t and v:
+                events.append({'time': t.value(), 'value': v.value()})
+        self.current_params['peaks']['area_reject_events'] = events
+        self.parameters_changed.emit(self.current_params)
 
     def _remove_peak_splitting_window_row(self, row):
         """Remove a row from the peak splitting windows table."""

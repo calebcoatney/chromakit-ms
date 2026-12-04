@@ -355,6 +355,18 @@ class ChromaKitApp(QMainWindow):
         self.update_check_action.toggled.connect(
             lambda on: QSettings("CalebCoatney", "ChromaKit").setValue("updates/check_at_startup", on))
 
+        # Integrate on sample load and parameter change, so Integrate needn't be clicked each time
+        self.auto_integrate_action = settings_menu.addAction("Integrate Automatically")
+        self.auto_integrate_action.setCheckable(True)
+        auto = QSettings("CalebCoatney", "ChromaKit").value("integration/auto_integrate", True)
+        self.auto_integrate_action.setChecked(auto in (True, "true", "True", 1, "1"))
+        self.auto_integrate_action.toggled.connect(self._on_auto_integrate_toggled)
+        # Coalesces a burst of parameter edits into one integration
+        self._auto_integrate_timer = QTimer(self)
+        self._auto_integrate_timer.setSingleShot(True)
+        self._auto_integrate_timer.setInterval(250)
+        self._auto_integrate_timer.timeout.connect(self._auto_integrate)
+
         # Push the (Untitled) document into every frame and set the title.
         self._apply_method_to_frames()
         self._update_window_title()
@@ -370,6 +382,28 @@ class ChromaKitApp(QMainWindow):
     def _update_check_enabled_setting(self) -> bool:
         value = QSettings("CalebCoatney", "ChromaKit").value("updates/check_at_startup", True)
         return value in (True, "true", "True", 1, "1")
+
+    def _on_auto_integrate_toggled(self, on):
+        QSettings("CalebCoatney", "ChromaKit").setValue("integration/auto_integrate", on)
+        if on:
+            self._schedule_auto_integrate()
+
+    def _schedule_auto_integrate(self):
+        """Integrate shortly, if Integrate Automatically is on (restarts on each call)."""
+        action = getattr(self, 'auto_integrate_action', None)
+        if action is not None and action.isChecked():
+            self._auto_integrate_timer.start()
+
+    def _auto_integrate(self):
+        """Run Integrate as if clicked, when there is a 1D sample and peak detection is on."""
+        if self._gcxgc_mode or getattr(self, 'current_processed', None) is None:
+            return
+        if getattr(self, 'current_batch_directory', None):
+            return      # a batch run integrates each sample itself
+        peaks = self.parameters_frame.get_parameters()
+        if not (peaks['peaks'].get('enabled') or peaks.get('negative_peaks', {}).get('enabled')):
+            return
+        self.on_integrate()
 
     def _on_update_found(self, version: str, url: str) -> None:
         from chromakit_version import __version__
@@ -542,6 +576,7 @@ class ChromaKitApp(QMainWindow):
                 self._render_gcxgc_frames()
         elif self.current_x is not None and self.current_y is not None:
             self.process_and_display(self.current_x, self.current_y, new_file=False, profile=self.current_profile)
+            self._schedule_auto_integrate()
         self.status_bar.showMessage(f"{load_message}{note}Applied method '{method.name}' to {sample}")
 
     def apply_batch_method(self, method):
@@ -1262,7 +1297,8 @@ class ChromaKitApp(QMainWindow):
             # Final display update (skip for GCxGC mode)
             if not self._gcxgc_mode:
                 self.process_and_display(self.current_x, self.current_y, new_file=True, profile=self.current_profile)
-            
+                if not batch_mode:
+                    self._schedule_auto_integrate()
         except Exception as e:
             # Handle any errors during loading
             new_run = data.get('metadata', {}).get('gcxgc_run') if isinstance(data, dict) else None
@@ -2392,7 +2428,10 @@ class ChromaKitApp(QMainWindow):
             }
         
         # Use our non-UI integration method (reuses core logic)
+        self._area_rejected_rts = []
         integration_results = self.integrate_peaks_no_ui(ms_data=ms_data, quality_options=quality_options)
+        # Peaks below Area Reject are not results: drop their detection markers too
+        self.plot_frame.hide_peak_markers(self._area_rejected_rts)
         
         # Check if integration was successful
         if not integration_results:
@@ -2405,6 +2444,7 @@ class ChromaKitApp(QMainWindow):
         self.plot_frame.shade_integration_areas(integration_results)
         
         # Automatically save integration results using export manager
+        success_messages = []
         if hasattr(self, 'data_handler') and hasattr(self.data_handler, 'current_directory_path') and self.data_handler.current_directory_path:
             try:
                 # Get integration results in the right format
@@ -2507,6 +2547,14 @@ class ChromaKitApp(QMainWindow):
 
             # Check if integration was successful
             if not integration_results or not integration_results['peaks']:
+                return None
+
+            # Area Reject (initial + timed) drops small peaks from every integration path
+            from logic.area_reject import apply_area_reject
+            apply_area_reject(integration_results, params['peaks'].get('area_reject', 0.0),
+                              params['peaks'].get('area_reject_events'))
+            self._area_rejected_rts = list(integration_results.get('area_rejected_rts', []))
+            if not integration_results['peaks']:
                 return None
 
             # Apply RT matching to peaks if enabled
@@ -3096,6 +3144,7 @@ class ChromaKitApp(QMainWindow):
             
             # Process and display the data with new parameters
             self.process_and_display(self.current_x, self.current_y, new_file=False, profile=self.current_profile)
+            self._schedule_auto_integrate()
             
             # Update status message with details
             method_name = params['baseline']['method']

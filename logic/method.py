@@ -164,6 +164,14 @@ class BaselineParams(BaseModel):
     model_config = {"populate_by_name": True}
 
 
+class AreaRejectEvent(BaseModel):
+    """Timed Area Reject: from ``time`` on, peaks with a smaller area are not reported."""
+    model_config = {"extra": "forbid"}
+
+    time: float = Field(ge=0)
+    value: float = Field(ge=0)
+
+
 class PeakParams(BaseModel):
     enabled: bool = False
     mode: str = Field(default="classical", description="'classical' or 'deconvolution'")
@@ -172,6 +180,10 @@ class PeakParams(BaseModel):
     peak_prominence: float = 0.05
     peak_width: int = 5
     min_prominence: float = Field(default=1e5, description="Prominence threshold. Must be non-null; values <=1 are treated as a fraction of signal range.")
+    area_reject: float = Field(default=0.0, ge=0,
+                               description="Peaks with a smaller reported area are not reported. 0 = off.")
+    area_reject_events: List[AreaRejectEvent] = Field(
+        default_factory=list, description="Timed Area Reject changes (time in min, new value).")
 
     @field_validator("min_prominence")
     @classmethod
