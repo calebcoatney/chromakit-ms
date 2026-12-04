@@ -394,10 +394,13 @@ class PlotFrame(QWidget):
         
         # Plot detected peaks and shoulders using metadata
         if 'peak_metadata' in data and len(data['peak_metadata']) > 0:
+            hidden_x = np.asarray(data.get('hidden_peak_x') or [], dtype=float)
             for meta in data['peak_metadata']:
                 # FIXED: Adjust marker position based on current view mode
                 marker_x = meta['x']
                 marker_y = meta['y']  # Original detected peak height
+                if hidden_x.size and np.min(np.abs(hidden_x - marker_x)) <= self._marker_match_tol(data):
+                    continue   # integrated and rejected (Area Reject)
                 
                 # If showing uncorrected signal, need to add baseline value at this position
                 if not show_corrected and 'baseline_y' in data:
@@ -422,6 +425,7 @@ class PlotFrame(QWidget):
                                          label='Neg. Peak' if 'Neg. Peak' not in self.chromatogram_ax.get_legend_handles_labels()[1] else None)
                 if marker_line is not None:
                     marker_line.peak_x = marker_x   # the segment overlay fades by apex
+                    marker_line.is_peak_marker = True
         
         # Draw peak splitting component curves from pipeline
         if fitted_curves:
@@ -1132,6 +1136,27 @@ class PlotFrame(QWidget):
         # Redraw the canvas
         self.canvas.draw_idle()
     
+    @staticmethod
+    def _marker_match_tol(data):
+        """How far a detection marker may sit from a peak's retention time and still be its marker."""
+        x = np.asarray(data.get('x', []), dtype=float)
+        return 1.5 * float(np.median(np.diff(x))) if x.size > 1 else 1e-6
+
+    def hide_peak_markers(self, retention_times):
+        """Remove the detection markers at these retention times, now and on later redraws."""
+        data = self.chromatogram_data
+        if not data:
+            return
+        data['hidden_peak_x'] = [float(t) for t in retention_times or []]
+        if not data['hidden_peak_x']:
+            return
+        hidden = np.asarray(data['hidden_peak_x'])
+        tol = self._marker_match_tol(data)
+        for line in list(self.chromatogram_ax.lines):
+            if getattr(line, 'is_peak_marker', False) and np.min(np.abs(hidden - line.peak_x)) <= tol:
+                line.remove()
+        self.canvas.draw_idle()
+
     def shade_integration_areas(self, integration_results):
         """Shade the areas under peaks based on integration results with distinctly different colors."""
         # Check if we have the required data

@@ -1,0 +1,98 @@
+"""Area Reject (initial + timed) is applied by integrate_peaks_no_ui, which Integrate and batch share."""
+import numpy as np
+import pytest
+
+pytest.importorskip('pytestqt')
+
+from logic.method import ChromaMethod
+from ui.app import ChromaKitApp
+
+
+def _integrate(qtbot, area_reject, events):
+    app = ChromaKitApp()
+    qtbot.addWidget(app)
+    app.current_method = ChromaMethod.model_validate({
+        'name': 't', 'signal_type': 'gc',
+        'peaks': {'enabled': True, 'min_prominence': 10.0,
+                  'area_reject': area_reject, 'area_reject_events': events}})
+    app._apply_method_to_frames()
+    x = np.linspace(0.0, 10.0, 10000)
+    y = (1000.0 * np.exp(-0.5 * ((x - 3.0) / 0.05) ** 2)
+         + 100.0 * np.exp(-0.5 * ((x - 7.0) / 0.05) ** 2) + 5.0)
+    app.current_x, app.current_y = x, y
+    app.process_and_display(x, y)
+    results = app.integrate_peaks_no_ui()
+    return [] if results is None else results['peaks']
+
+
+def test_no_area_reject_keeps_both_peaks(qtbot):
+    peaks = _integrate(qtbot, 0.0, [])
+    assert [round(p.retention_time) for p in peaks] == [3, 7]
+
+
+def test_initial_area_reject_drops_the_small_peak(qtbot):
+    small = _integrate(qtbot, 0.0, [])[1].area
+    peaks = _integrate(qtbot, small * 2, [])
+    assert [(round(p.retention_time), p.peak_number) for p in peaks] == [(3, 1)]
+
+
+def test_timed_area_reject_only_applies_after_its_time(qtbot):
+    big, small = (p.area for p in _integrate(qtbot, 0.0, []))
+    # From 5 min the value rises above the small peak; the big peak before 5 min is judged by 0
+    peaks = _integrate(qtbot, 0.0, [{'time': 5.0, 'value': small * 2}])
+    assert [round(p.retention_time) for p in peaks] == [3]
+    # Above both areas from the start, then back to 0 at 5 min: only the later peak survives
+    peaks = _integrate(qtbot, big * 2, [{'time': 5.0, 'value': 0.0}])
+    assert [(round(p.retention_time), p.peak_number) for p in peaks] == [(7, 1)]
+
+def _app_with_two_peaks(qtbot, area_reject):
+    app = ChromaKitApp()
+    qtbot.addWidget(app)
+    app.current_method = ChromaMethod.model_validate({
+        'name': 't', 'signal_type': 'gc',
+        'peaks': {'enabled': True, 'min_prominence': 10.0, 'area_reject': area_reject}})
+    app._apply_method_to_frames()
+    x = np.linspace(0.0, 10.0, 10000)
+    y = (1000.0 * np.exp(-0.5 * ((x - 3.0) / 0.05) ** 2)
+         + 100.0 * np.exp(-0.5 * ((x - 7.0) / 0.05) ** 2) + 5.0)
+    app.current_x, app.current_y = x, y
+    app.process_and_display(x, y)
+    return app
+
+
+def _marker_xs(app):
+    return sorted(round(l.peak_x) for l in app.plot_frame.chromatogram_ax.lines
+                  if getattr(l, 'is_peak_marker', False))
+
+
+def test_rejected_peak_loses_its_marker_and_stays_hidden_on_redraw(qtbot):
+    small = _integrate(qtbot, 0.0, [])[1].area
+    app = _app_with_two_peaks(qtbot, small * 2)
+    assert _marker_xs(app) == [3, 7]
+    app.on_integrate()
+    assert _marker_xs(app) == [3]
+    # re-integrating with no Area Reject brings it back
+    app.current_method.peaks.area_reject = 0.0
+    app._apply_method_to_frames()
+    app.process_and_display(app.current_x, app.current_y)
+    app.on_integrate()
+    assert _marker_xs(app) == [3, 7]
+
+
+def test_every_peak_rejected_hides_every_marker(qtbot):
+    app = _app_with_two_peaks(qtbot, 1e12)
+    app.on_integrate()
+    assert _marker_xs(app) == []
+
+
+@pytest.mark.parametrize('on', [True, False])
+def test_parameter_change_integrates_automatically_only_when_enabled(qtbot, monkeypatch, on):
+    app = _app_with_two_peaks(qtbot, 0.0)
+    app.auto_integrate_action.blockSignals(True)     # don't persist the toggle to QSettings
+    app.auto_integrate_action.setChecked(on)
+    calls = []
+    monkeypatch.setattr(app, 'on_integrate', lambda: calls.append(1))
+    app.on_parameters_changed(app.parameters_frame.get_parameters())
+    app.on_parameters_changed(app.parameters_frame.get_parameters())
+    qtbot.wait(400)
+    assert calls == ([1] if on else [])     # a burst of changes integrates once
