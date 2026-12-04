@@ -170,3 +170,54 @@ def test_removed_folder_is_read_again_when_re_added(dialog, tmp_path, monkeypatc
     monkeypatch.setitem(CHANNELS, "GC1", ["FID1A"])
     _add(dialog, monkeypatch, path)
     assert _offered(dialog, 0) == ["FID1A"]
+
+
+# ---- position names ("front"/"back") become the folders' channels when a folder is added ----
+
+def _rows(dialog, rows):
+    for i, (instrument, detector, method_path) in enumerate(rows):
+        _tag(dialog, i, instrument)
+        dialog.detector_rows[i][0].setCurrentText(detector)
+        dialog.detector_rows[i][1].setText(method_path)
+
+
+def test_front_and_back_become_each_instruments_channels(dialog, tmp_path, monkeypatch):
+    _rows(dialog, [("GC1", "front", ""), ("GC1", "back", ""),
+                   ("GC2", "front", ""), ("GC2", "back", "")])
+    _add(dialog, monkeypatch, _folder(tmp_path, "GC1"))
+    _add(dialog, monkeypatch, _folder(tmp_path, "GC2"))
+    assert [_text(dialog, i) for i in range(4)] == ["FID1A", "TCD3C", "FID1A", "FID2B"]
+
+
+def test_unknown_channel_takes_the_rows_method_detector(dialog, tmp_path, monkeypatch):
+    from logic.method import ChromaMethod
+    tcd = tmp_path / "tcd.chromethod"
+    ChromaMethod(name="tcd", signal_type="gc", detector="TCD3C").to_file(tcd)
+    _rows(dialog, [("GC1", "front", str(tcd)), ("GC1", "back", "")])
+    _add(dialog, monkeypatch, _folder(tmp_path, "GC1"))
+    assert [_text(dialog, i) for i in range(2)] == ["TCD3C", "FID1A"]
+
+
+def test_valid_channels_are_kept_when_a_folder_is_added(dialog, tmp_path, monkeypatch):
+    _rows(dialog, [("GC1", "TCD3C", ""), ("GC1", "back", "")])
+    _add(dialog, monkeypatch, _folder(tmp_path, "GC1"))
+    assert [_text(dialog, i) for i in range(2)] == ["TCD3C", "FID1A"]
+
+
+def test_unreadable_first_sample_falls_through_to_the_next(dialog, tmp_path, monkeypatch):
+    path = _folder(tmp_path, "GC2")
+    (tmp_path / "GC2" / "S000.C").mkdir()   # sorts first; its signal can't be read
+    original = CFolder.get_available_detectors
+
+    def channels(self):
+        if str(self.path).endswith("S000.C"):
+            raise ZeroDivisionError("float division by zero")
+        return original(self)
+
+    monkeypatch.setattr(CFolder, "get_available_detectors", channels)
+    monkeypatch.setattr(CFolder, "open", classmethod(lambda cls, p: type("F", (), {"path": p,
+                        "get_available_detectors": channels})()))
+    _rows(dialog, [("GC2", "front", ""), ("GC2", "back", "")])
+    _add(dialog, monkeypatch, path)
+    assert _offered(dialog, 0) == ["FID1A", "FID2B"]
+    assert [_text(dialog, i) for i in range(2)] == ["FID1A", "FID2B"]

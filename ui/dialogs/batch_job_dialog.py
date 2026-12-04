@@ -304,6 +304,7 @@ class BatchJobDialog(QDialog):
 
         rows_widget.setEnabled(False)
         self.per_detector_check.toggled.connect(rows_widget.setEnabled)
+        self.per_detector_check.setChecked(True)
         self._refresh_detector_choices()
         self._restore_remembered_setup()
         self._prefill_first_row_from_main_window()
@@ -456,6 +457,50 @@ class BatchJobDialog(QDialog):
         self.directory_list.addItem(item)
         self.directory_instruments[directory] = ""
         self.set_directory_instrument(directory, self.guess_instrument(directory))
+        self._fill_unknown_channels()
+
+    def _fill_unknown_channels(self):
+        """Replace a row's channel its folders lack (e.g. "front"/"back") with a real one.
+
+        Uses the row's method detector when the folders have it, otherwise the instrument's
+        channel at the row's position among that instrument's rows (front = 1st, back = 2nd).
+        Blank rows with no method stay blank.
+        """
+        from logic.method import ChromaMethod
+        used = {}   # instrument -> channels already on a row
+        seen = {}   # instrument -> rows in use so far
+        pending = []
+        for i, (combo, method_edit) in enumerate(self.detector_rows):
+            instrument = self.instrument_combos[i].currentData() or ""
+            text = combo.currentText().strip()
+            method_path = method_edit.text().strip()
+            if not (text or method_path):
+                continue
+            position = seen.get(instrument, 0)
+            seen[instrument] = position + 1
+            channels = self._channels_for_instrument(instrument)
+            if not channels or text in channels:
+                used.setdefault(instrument, set()).add(text)
+                continue
+            pending.append((i, instrument, channels, method_path, position))
+        for i, instrument, channels, method_path, position in pending:
+            taken = used.setdefault(instrument, set())
+            choice = None
+            if method_path and os.path.isfile(method_path):
+                try:
+                    detector = ChromaMethod.from_file(method_path).detector
+                except Exception:
+                    detector = None
+                if detector in channels and detector not in taken:
+                    choice = detector
+            if choice is None:
+                free = [c for c in channels if c not in taken]
+                if not free:
+                    continue
+                choice = channels[position] if position < len(channels) and channels[position] in free \
+                    else free[0]
+            self.detector_rows[i][0].setCurrentText(choice)
+            taken.add(choice)
 
     def _prefill_first_row_from_main_window(self):
         """Offer the saved method's detector and path in the first row.
@@ -489,14 +534,18 @@ class BatchJobDialog(QDialog):
             if detector:
                 detector_combo.setCurrentText(detector)
 
-    def _channels_of(self, directory):
-        """Detector channels of the folder's first .C sample; [] when there is none to read."""
+    def _channels_of(self, directory, max_tries=5):
+        """Detector channels of the folder's first readable .C sample; [] when none can be read.
+
+        A sample with an unreadable signal file is skipped, up to *max_tries* samples.
+        """
         if directory in self._folder_channels:
             return self._folder_channels[directory]
         try:
             names = sorted(os.listdir(directory))
         except OSError:
             return []
+        tries = 0
         for name in names:
             path = os.path.join(directory, name)
             if not (os.path.isdir(path) and name.endswith('.C')):
@@ -509,7 +558,10 @@ class BatchJobDialog(QDialog):
                 channels = []
             if channels:
                 self._folder_channels[directory] = channels
-            return channels
+                return channels
+            tries += 1
+            if tries >= max_tries:
+                break
         return []
 
     def _channels_for_instrument(self, instrument):
