@@ -356,6 +356,22 @@ def test_apply_batch_method_none_restores_users_method(qtbot):
     assert app.current_method.name == "mine"
 
 
+def test_batch_method_file_is_recorded_until_the_batch_ends(qtbot, tmp_path):
+    from logic.method import ChromaMethod
+    app = _make(qtbot)
+    app.current_method = ChromaMethod(name="mine", signal_type="gc")
+    app._save_method_state_for_batch()
+    row = tmp_path / "front.chromethod"
+    ChromaMethod(name="front", signal_type="gc").to_file(row)
+    app.apply_batch_method(ChromaMethod.from_file(row), method_path=str(row))
+    assert app.export_manager.current_method_record()["file"] == row.name
+    app.apply_batch_method(None)
+    assert app._batch_method_path is None
+    app.apply_batch_method(ChromaMethod.from_file(row), method_path=str(row))
+    app._restore_method_state_after_batch()
+    assert app._batch_method_path is None
+
+
 # ── Loading a method re-applies it to the open file ─────────────────────────
 
 def _load_with(app, monkeypatch, tmp_path, **method_kwargs):

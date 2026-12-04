@@ -224,7 +224,8 @@ class AutomationWorker(QRunnable):
                         continue
 
                     self._process_file(file_path, label, signal_type, profile_stages,
-                                       detector=detector, method=run['method'])
+                                       detector=detector, method=run['method'],
+                                       method_path=run['method_path'])
             
             # Emit timing report if enabled
             if self._time_steps and self._timings:
@@ -246,13 +247,14 @@ class AutomationWorker(QRunnable):
         self.signals.run_completed.emit(file_path, detector, ok, msg)
 
     def _process_file(self, file_path, filename, signal_type, profile_stages,
-                      detector=None, method=None):
+                      detector=None, method=None, method_path=None):
         """Load, integrate, save and (optionally) MS-search one file for one detector run."""
         try:
             # Step 1: Load the file - 10% of one file's progress
             t0 = time.perf_counter()
             self._update_directory_progress(filename, "Loading", 10)
-            success = self._load_file(file_path, detector=detector, method=method)
+            success = self._load_file(file_path, detector=detector, method=method,
+                                      method_path=method_path)
             t_load = time.perf_counter() - t0
 
             if not success or self.cancelled:
@@ -451,7 +453,7 @@ class AutomationWorker(QRunnable):
         # Emit the progress signal with calculated percentage
         self.signals.file_progress.emit(filename, step, int(current_progress))
 
-    def _load_file(self, file_path, detector=None, method=None):
+    def _load_file(self, file_path, detector=None, method=None, method_path=None):
         """Load a data file safely without direct UI access.
 
         If *method* is given it becomes the app's active method before the
@@ -473,7 +475,7 @@ class AutomationWorker(QRunnable):
                     status_text = self.app.status_bar.currentMessage()
                     
                     if method is not None or getattr(self, '_per_detector_runs', False):
-                        self.app.apply_batch_method(method)
+                        self.app.apply_batch_method(method, method_path=method_path)
 
                     # Load the file (which will update the status bar directly)
                     # Pass batch_mode=True to suppress error dialogs
@@ -989,11 +991,14 @@ class AutomationWorker(QRunnable):
                             
                             # Update JSON with MS search results
                             proc_params = self.app.parameters_frame.get_parameters() if hasattr(self.app, 'parameters_frame') else None
+                            from logic.export_manager import ms_search_provenance
                             json_success = update_json_with_ms_search_results(
                                 self.app.integrated_peaks,
                                 current_dir,
                                 detector,
                                 processing_params=proc_params,
+                                ms_search=(ms_search_provenance(self.app.ms_frame)
+                                           if hasattr(self.app, 'ms_frame') else None),
                             )
                             
                             if json_success:

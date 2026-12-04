@@ -67,6 +67,7 @@ class MSFrame(QWidget):
         
         # Initialize MSToolkit if available
         self.ms_toolkit = None
+        self.loaded_library = None
         self.library_loaded = False
         self.models_loaded = False
         
@@ -1016,6 +1017,10 @@ class MSFrame(QWidget):
         if success:
             self.library_loaded = True
             self.models_loaded = True
+            # read by ms_search_provenance() so result files name the library searched
+            self.loaded_library = {'library': self.load_thread.library_path,
+                                   'preselector': self.load_thread.preselector_path,
+                                   'w2v': self.load_thread.w2v_path}
             self.status_label.setText(f"MS Library loaded: {message}")
             self.status_label.setStyleSheet("color: #009900; font-weight: bold;")
             
