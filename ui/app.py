@@ -218,6 +218,7 @@ class ChromaKitApp(QMainWindow):
         self.current_method.signal_factor = None if self.signal_factor == 1.0 else self.signal_factor
         self.current_method.area_factor = None if self.area_factor == 1.0 else self.area_factor
         self.current_method_path = None
+        self._batch_method_path = None   # a batch row's method file while that row runs
         self._method_dirty = False
         self._loading_method = False
         # ──────────────────────────────────────────────────────────────────────
@@ -544,14 +545,16 @@ class ChromaKitApp(QMainWindow):
             self.process_and_display(self.current_x, self.current_y, new_file=False, profile=self.current_profile)
         self.status_bar.showMessage(f"{load_message}{note}Applied method '{method.name}' to {sample}")
 
-    def apply_batch_method(self, method):
+    def apply_batch_method(self, method, method_path=None):
         """Make *method* the active method for one batch detector run.
 
         Main thread only. Applies the method's scaling and parameters without
         touching the method file path or the unsaved-changes flag; the user's
         own method is restored when the batch ends. ``None`` (a run with no
         method file) means the user's own method, not the previous run's.
+        *method_path* is the row's method file, recorded in its result files.
         """
+        self._batch_method_path = method_path
         if method is None:
             state = getattr(self, '_batch_saved_method_state', None)
             if state is None:
@@ -574,6 +577,7 @@ class ChromaKitApp(QMainWindow):
         if state is None:
             return
         self._batch_saved_method_state = None
+        self._batch_method_path = None
         method, path, dirty, detector = state
         self.current_method = method
         self.current_method_path = path

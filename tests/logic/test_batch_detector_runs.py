@@ -129,7 +129,7 @@ def _run_worker(tmp_path, monkeypatch, batch_options, selected_detector,
     worker.signals.file_completed.connect(lambda f, ok, msg: completed.append((f, ok)))
     monkeypatch.setattr(
         worker, "_process_file",
-        lambda file_path, label, signal_type, stages, detector=None, method=None:
+        lambda file_path, label, signal_type, stages, detector=None, method=None, method_path=None:
             calls.append((os.path.basename(file_path), label, detector,
                           method.name if method else None)))
     worker.run()
@@ -181,14 +181,14 @@ def test_load_file_applies_method_then_loads_requested_detector(monkeypatch):
     app = SimpleNamespace(
         status_bar=SimpleNamespace(currentMessage=lambda: ""),
         on_file_selected=on_file_selected,
-        apply_batch_method=lambda m: events.append(('method', m.name)),
+        apply_batch_method=lambda m, method_path=None: events.append(('method', m.name, method_path)),
         parameters_frame=SimpleNamespace(get_parameters=lambda: {'peaks': {}}),
     )
     monkeypatch.setattr(aw.main_thread_dispatcher, "run_on_main_thread", lambda fn: fn())
     worker = AutomationWorker(app, "unused")
     method = ChromaMethod(name="back", signal_type="gc")
-    assert worker._load_file("X.C", detector="FID2B", method=method) is True
-    assert events == [('method', 'back'), ('load', 'X.C', True, 'FID2B')]
+    assert worker._load_file("X.C", detector="FID2B", method=method, method_path="back.chromethod") is True
+    assert events == [('method', 'back', 'back.chromethod'), ('load', 'X.C', True, 'FID2B')]
 
 
 def test_detector_run_without_method_gets_users_method_back(tmp_path, monkeypatch):
@@ -206,7 +206,7 @@ def test_detector_run_without_method_gets_users_method_back(tmp_path, monkeypatc
         data_handler=SimpleNamespace(current_detector='FID1A'),
         status_bar=SimpleNamespace(currentMessage=lambda: ""),
         on_file_selected=lambda *a, **k: None,
-        apply_batch_method=lambda m: applied.append(m.name if m else None),
+        apply_batch_method=lambda m, method_path=None: applied.append(m.name if m else None),
         parameters_frame=SimpleNamespace(get_parameters=lambda: {'peaks': {}}),
     )
     worker = AutomationWorker(app, str(tmp_path))

@@ -9,6 +9,17 @@ import os
 from PySide6.QtCore import QSettings
 from typing import List, Any, Optional
 
+
+def ms_search_provenance(ms_frame) -> Optional[dict]:
+    """Record of the library and settings behind an MS search, or None if no library is loaded."""
+    loaded = getattr(ms_frame, 'loaded_library', None)
+    if not loaded:
+        return None
+    return {**loaded,
+            'options': dict(getattr(ms_frame, 'search_options', None) or {}),
+            'mz_shift': getattr(getattr(ms_frame, 'ms_toolkit', None), 'mz_shift', 0)}
+
+
 class ExportManager:
     """Centralized manager for handling automatic exports with user settings."""
     
@@ -21,6 +32,17 @@ class ExportManager:
         self.app = app_instance
         self.settings = QSettings("CalebCoatney", "ChromaKit")
         
+    def current_method_record(self) -> Optional[dict]:
+        """method_provenance() of the method in effect: a batch row's method file while a
+        batch applies one, else the file the user loaded or saved."""
+        method = getattr(self.app, 'current_method', None)
+        if method is None:
+            return None
+        from logic.json_exporter import method_provenance
+        path = (getattr(self.app, '_batch_method_path', None)
+                or getattr(self.app, 'current_method_path', None))
+        return method_provenance(method, path)
+
     def should_export_json(self, trigger_type: str) -> bool:
         """Check if JSON export should be triggered for the given event type.
         
@@ -130,16 +152,23 @@ class ExportManager:
         if self.should_export_json(trigger_type):
             try:
                 if is_update:
+                    # Updates keep the method record from integration: the method governs
+                    # integration, and the user may have loaded another since.
                     from logic.json_exporter import update_json_with_ms_search_results
+                    ms_search = None
+                    if trigger_type == 'ms_search' and hasattr(self.app, 'ms_frame'):
+                        ms_search = ms_search_provenance(self.app.ms_frame)
                     success = update_json_with_ms_search_results(
                         peaks, d_path, detector, quantitation_settings, processing_params,
-                        scaling_factors, ms_time_offset, ms_time_offset_source
+                        scaling_factors, ms_time_offset, ms_time_offset_source,
+                        ms_search=ms_search,
                     )
                 else:
                     from logic.json_exporter import export_integration_results_to_json
                     success = export_integration_results_to_json(
                         peaks, d_path, detector, quantitation_settings, processing_params,
-                        scaling_factors, ms_time_offset, ms_time_offset_source
+                        scaling_factors, ms_time_offset, ms_time_offset_source,
+                        chromakit_method=self.current_method_record(),
                     )
                 
                 result['json'] = success

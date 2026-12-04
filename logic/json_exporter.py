@@ -8,6 +8,7 @@ the rainbow API.
 
 import os
 import json
+import hashlib
 import datetime
 import rainbow as rb
 import numpy as np
@@ -205,6 +206,43 @@ def _build_processing_metadata(processing_params: Optional[Dict],
     return _strip_none(meta) or None
 
 
+def method_provenance(method: Any, path: Optional[str] = None) -> Dict[str, Any]:
+    """Identify the method that produced a result, for the results JSON.
+
+    ``sha256`` hashes the method's settings (not the file bytes, and not its
+    save time), so it is equal for every copy of the same method. ``file`` is
+    the path it was loaded from, or None if it was never saved; ``file_matches``
+    says whether that file still holds these settings (False once the method
+    was edited after loading, None with no file).
+    """
+    from logic.method import ChromaMethod
+
+    def _digest(m) -> str:
+        settings = m.model_dump(mode="json", by_alias=True, exclude={"created_at"})
+        return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
+
+    digest = _digest(method)
+    file_matches = None
+    if path is not None:
+        try:
+            file_matches = _digest(ChromaMethod.from_file(path)) == digest
+        except (OSError, ValueError):
+            file_matches = False   # moved, deleted or no longer a valid method
+    return {"name": method.name, "sha256": digest,
+            "file": str(path) if path is not None else None, "file_matches": file_matches}
+
+
+def _record_provenance(result_data: dict, chromakit_method: Optional[dict],
+                       ms_search: Optional[dict]) -> None:
+    """Stamp the ChromaKit version; set method/search records when given, else keep any already there."""
+    from chromakit_version import __version__
+    result_data['chromakit_version'] = __version__
+    if chromakit_method is not None:
+        result_data['chromakit_method'] = chromakit_method
+    if ms_search is not None:
+        result_data['ms_search'] = ms_search
+
+
 def _serialize_peak(peak: Any) -> dict:
     """Serialize a Feature subclass to a JSON-safe dict via as_dict()."""
     raw = peak.as_dict()
@@ -227,7 +265,8 @@ def export_integration_results_to_json(peaks: List[Any], d_path: str,
                                       processing_params: Optional[Dict] = None,
                                       scaling_factors: Optional[Dict] = None,
                                       ms_time_offset: float = 0.0,
-                                      ms_time_offset_source: Optional[str] = None) -> bool:
+                                      ms_time_offset_source: Optional[str] = None,
+                                      chromakit_method: Optional[Dict] = None) -> bool:
     """
     Export integration results to JSON file with metadata.
 
@@ -237,6 +276,7 @@ def export_integration_results_to_json(peaks: List[Any], d_path: str,
         detector: Detector name (usually auto-detected, fallback "FID1A")
         quantitation_settings: Optional dict with quantitation settings and results
         processing_params: Optional dict of processing parameters
+        chromakit_method: Optional ``method_provenance()`` record of the method used
 
     Returns:
         True if successful, False otherwise
@@ -261,6 +301,7 @@ def export_integration_results_to_json(peaks: List[Any], d_path: str,
         proc_meta = _build_processing_metadata(processing_params, scaling_factors)
         if proc_meta:
             result_data['processing_parameters'] = proc_meta
+        _record_provenance(result_data, chromakit_method, None)
 
         # Add quantitation settings if provided
         if quantitation_settings:
@@ -288,7 +329,9 @@ def update_json_with_ms_search_results(peaks: List[Any], d_path: str,
                                      processing_params: Optional[Dict] = None,
                                      scaling_factors: Optional[Dict] = None,
                                      ms_time_offset: float = 0.0,
-                                     ms_time_offset_source: Optional[str] = None) -> bool:
+                                     ms_time_offset_source: Optional[str] = None,
+                                     chromakit_method: Optional[Dict] = None,
+                                     ms_search: Optional[Dict] = None) -> bool:
     """
     Update existing JSON file with MS search results.
 
@@ -298,6 +341,8 @@ def update_json_with_ms_search_results(peaks: List[Any], d_path: str,
         detector: Detector name (usually auto-detected, fallback "FID1A")
         quantitation_settings: Optional quantitation settings to include in export
         processing_params: Optional dict of processing parameters
+        chromakit_method: Optional ``method_provenance()`` record; kept from the file when None
+        ms_search: Optional record of the library and search settings; kept from the file when None
 
     Returns:
         True if successful, False otherwise
@@ -335,6 +380,7 @@ def update_json_with_ms_search_results(peaks: List[Any], d_path: str,
         proc_meta = _build_processing_metadata(processing_params, scaling_factors)
         if proc_meta:
             result_data['processing_parameters'] = proc_meta
+        _record_provenance(result_data, chromakit_method, ms_search)
 
         # Add or update quantitation settings if provided
         if quantitation_settings:
