@@ -37,6 +37,9 @@ setup(
         "rainbow-api",
         "uvicorn",
         "fastapi",
+        # shortcut: opentelemetry-api 1.46.0 breaks fastapi 0.165's built-in telemetry (get_logger TypeError
+        # on every request, seen 2026-12-04); drop the cap once a fastapi release works with 1.46
+        "opentelemetry-api<1.46",
         "pydantic",
         "openpyxl",
         "olefile",
