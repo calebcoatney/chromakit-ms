@@ -26,6 +26,7 @@ def _fill(dialog, row, detector, method_path=""):
 
 
 def test_unchecked_gives_no_detector_runs(dialog):
+    dialog.per_detector_check.setChecked(False)
     _fill(dialog, 0, "FID1A")
     assert dialog.get_detector_runs() == []
 
@@ -88,7 +89,7 @@ def test_first_row_prefilled_from_saved_method(qtbot, tmp_path):
     combo, edit = d.detector_rows[0]
     assert combo.currentText() == "FID2B"
     assert edit.text() == str(p)
-    assert not d.per_detector_check.isChecked()
+    assert d.per_detector_check.isChecked()   # on by default
     assert d.detector_rows[1][0].currentText() == ""
 
 
@@ -292,6 +293,7 @@ def test_options_carry_directory_instruments_and_workbook(dialog, tmp_path):
 def test_untagged_job_options_unchanged(dialog, tmp_path):
     g = _folder(tmp_path, "plain")
     _add(dialog, g)
+    dialog.per_detector_check.setChecked(False)
     got = []
     dialog.start_batch.connect(lambda dirs, opts: got.append(opts))
     dialog.on_start_processing()
@@ -334,7 +336,6 @@ def test_setup_remembered_between_dialogs(qtbot, tmp_path):
     d2 = BatchJobDialog()
     qtbot.addWidget(d2)
     assert d2.get_setup_rows() == d1.get_setup_rows()
-    assert not d2.per_detector_check.isChecked()
 
 
 def test_remembered_setup_beats_main_window_prefill(qtbot, tmp_path):
@@ -372,6 +373,7 @@ def _start(dialog):
 
 def test_autotagged_folder_with_box_unchecked_is_a_plain_job(dialog, tmp_path):
     path = _autotagged(dialog, tmp_path)
+    dialog.per_detector_check.setChecked(False)
     assert dialog.get_detector_runs() == []
     opts = _start(dialog)
     assert opts['detector_runs'] == []
@@ -396,7 +398,7 @@ def test_autotagged_folder_with_blank_instrument_rows_keeps_pr5_behaviour(dialog
 def test_filled_rows_are_not_used_when_box_unchecked(dialog, tmp_path):
     _autotagged(dialog, tmp_path)
     _row(dialog, 0, "GC1", "FID1A")
-    assert not dialog.per_detector_check.isChecked()
+    dialog.per_detector_check.setChecked(False)
     assert dialog.get_detector_runs() == []
     assert _start(dialog)['detector_runs'] == []
 

@@ -82,6 +82,7 @@ def test_dialog_checkbox_off_by_default_and_flows_into_options(qtbot, tmp_path):
     assert not dlg.manual_overrides_check.isChecked()
     assert dlg.manual_overrides_check.toolTip()
     dlg.directories = [str(tmp_path)]
+    dlg.per_detector_check.setChecked(False)
     dlg.manual_overrides_check.setChecked(True)
     with qtbot.waitSignal(dlg.start_batch) as blocker:
         dlg.on_start_processing()
