@@ -71,7 +71,8 @@ def _is_inside_c_data_subtree(root_path: str) -> bool:
     legacy file uses 'sample.D' while the new file uses 'sample'). This helper
     lets the converter skip those legacy subtrees.
     """
-    parts = root_path.split(os.sep)
+    # normpath first: on Windows a folder picked in a Qt dialog has forward slashes
+    parts = os.path.normpath(root_path).split(os.sep)
     for i, p in enumerate(parts):
         if p.endswith('.C') and i + 1 < len(parts) and parts[i + 1] == 'data':
             return True

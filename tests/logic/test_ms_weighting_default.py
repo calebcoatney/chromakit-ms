@@ -13,7 +13,7 @@ def test_no_other_module_hardcodes_a_nist_gc_default():
         for path in (REPO / folder).rglob("*.py"):
             if path.name == "test_api.py":
                 continue
-            for n, line in enumerate(path.read_text().splitlines(), 1):
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 if pattern.search(line):
                     offenders.append(f"{path.relative_to(REPO)}:{n}")
     assert offenders == []

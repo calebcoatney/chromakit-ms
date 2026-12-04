@@ -3,6 +3,7 @@ import json
 import pathlib
 import re
 import ssl
+import urllib.parse
 import urllib.request
 
 import pytest
@@ -71,7 +72,9 @@ def test_git_install():
     assert uc.detect_install(frozen=False, read_direct_url=_reader(payload)) == ("git", None)
 
 
-def test_editable_install_keeps_posix_source_path():
+def test_editable_install_keeps_posix_source_path(monkeypatch):
+    # POSIX's url2pathname is a plain unquote; pin it so the test means the same on Windows CI
+    monkeypatch.setattr(urllib.request, "url2pathname", urllib.parse.unquote)
     payload = {"url": "file:///home/me/my%20src/chromakit-qt", "dir_info": {"editable": True}}
     kind, path = uc.detect_install(frozen=False, read_direct_url=_reader(payload))
     assert kind == "editable" and path.endswith("my src/chromakit-qt")
