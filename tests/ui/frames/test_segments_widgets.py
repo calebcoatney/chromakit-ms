@@ -511,7 +511,15 @@ def test_editor_fits_narrow_pane_with_baseline_and_partway_open(qtbot, spec):
     for g in ed.groups.values():
         g.set_expanded(True)
     pane.show()
-    assert ed.minimumSizeHint().width() <= PANE_WIDTH
+    # TEMP diagnostic for Windows CI, remove before merge
+    from PySide6.QtWidgets import QApplication, QWidget as _W
+    app = QApplication.instance()
+    kids = sorted(((w.minimumSizeHint().width(), type(w).__name__, w.objectName(),
+                    w.text()[:40] if hasattr(w, 'text') and callable(w.text) else '')
+                   for w in ed.findChildren(_W) if w.isVisible()), reverse=True)[:15]
+    diag = (f"font={app.font().family()} {app.font().pointSizeF()}pt px={app.font().pixelSize()} "
+            f"dpi={pane.logicalDpiX()} style={app.style().objectName()} kids={kids}")
+    assert ed.minimumSizeHint().width() <= PANE_WIDTH, diag
     assert ed.sizeHint().width() <= PANE_WIDTH
     assert not ed.save_button.visibleRegion().isEmpty()
     assert not ed.cancel_button.visibleRegion().isEmpty()
