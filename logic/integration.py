@@ -1294,6 +1294,8 @@ class Integrator:
                 if quality['spectral_coherence'] is not None and quality_options.get('coherence_check', False) and quality['spectral_coherence'] < quality_options.get('coherence_threshold', 0.7):
                     peak.quality_issues.append(f"Low coherence ({quality['spectral_coherence']:.2f})")
 
+            if i < len(peak_metadata) and peak_metadata[i].get('rt_guided'):
+                peak.quality_issues.append("RT-guided candidate: review")
             if skim is not None and area == 0:
                 peak.quality_issues.append("Skim: no area above parent tail")
             peak_at[int(peak_idx)] = peak

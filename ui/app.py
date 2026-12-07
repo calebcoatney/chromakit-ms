@@ -718,9 +718,15 @@ class ChromaKitApp(QMainWindow):
         user edits the RT grid or matching settings. Guarded during loads."""
         if self._loading_method:
             return
+        was_guided = self.current_method.rt_matching.guided_detection
         self.current_method.rt_table = self.rt_table_frame.get_rt_entries()
         self.current_method.rt_matching = self.rt_table_frame.get_matching_params()
         self._mark_dirty(True)
+        if ((was_guided or self.current_method.rt_matching.guided_detection)
+                and self.current_x is not None and self.current_y is not None
+                and not self._gcxgc_mode):
+            self.process_and_display(self.current_x, self.current_y, profile=self.current_profile)
+            self._schedule_auto_integrate()
 
     def _on_rf_writeback(self, *args):
         """Pull the RF table back into current_method on any RF-grid edit.
@@ -3229,6 +3235,7 @@ class ChromaKitApp(QMainWindow):
 
         # Get current parameters
         params = self.parameters_frame.get_parameters()
+        params['rt_guided'] = self.current_method.to_processor_params()['rt_guided']
         peak_mode = params['peaks'].get('mode', 'classical')
 
         # Get MS data range if available

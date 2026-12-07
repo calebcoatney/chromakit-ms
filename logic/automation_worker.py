@@ -486,6 +486,7 @@ class AutomationWorker(QRunnable):
                     # so _process_and_integrate can use them off-thread
                     try:
                         self._current_params = self.app.parameters_frame.get_parameters()
+                        self._current_params['rt_guided'] = self.app.current_method.to_processor_params()['rt_guided']
                     except Exception:
                         self._current_params = None
 
@@ -555,6 +556,7 @@ class AutomationWorker(QRunnable):
                 def fetch_params():
                     try:
                         self._current_params = self.app.parameters_frame.get_parameters()
+                        self._current_params['rt_guided'] = self.app.current_method.to_processor_params()['rt_guided']
                     finally:
                         self._fetch_params_complete = True
                 main_thread_dispatcher.run_on_main_thread(fetch_params)

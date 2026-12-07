@@ -309,6 +309,14 @@ class RTTableFrame(QWidget):
         self.enable_checkbox = QCheckBox("Enable RT Table Matching")
         self.enable_checkbox.toggled.connect(self._on_settings_changed)
         settings_layout.addRow(self.enable_checkbox)
+
+        self.guided_detection_checkbox = QCheckBox("RT-guided peak detection (experimental)")
+        self.guided_detection_checkbox.setToolTip(
+            "Search RT-table windows for weak peaks and shoulders. "
+            "Accepted candidates are integrated and flagged for review."
+        )
+        self.guided_detection_checkbox.toggled.connect(self._on_settings_changed)
+        settings_layout.addRow(self.guided_detection_checkbox)
         
         # Priority setting
         self.high_priority_checkbox = QCheckBox("High Priority (Override MS assignments)")
@@ -427,6 +435,7 @@ class RTTableFrame(QWidget):
     def _set_settings_enabled(self, enabled):
         """Enable or disable the settings controls."""
         self.enable_checkbox.setEnabled(enabled)
+        self.guided_detection_checkbox.setEnabled(enabled)
         self.high_priority_checkbox.setEnabled(enabled and self.enable_checkbox.isChecked())
         self.allow_duplicates_checkbox.setEnabled(enabled and self.enable_checkbox.isChecked())
         self.matching_mode_combo.setEnabled(enabled and self.enable_checkbox.isChecked())
@@ -745,6 +754,7 @@ class RTTableFrame(QWidget):
         # Emit settings change signal
         settings = {
             'enabled': enabled,
+            'guided_detection': self.guided_detection_checkbox.isChecked(),
             'high_priority': self.high_priority_checkbox.isChecked(),
             'allow_duplicates': self.allow_duplicates_checkbox.isChecked(),
             'matching_mode': self.matching_mode_combo.currentIndex(),
@@ -911,6 +921,7 @@ class RTTableFrame(QWidget):
         """Get current RT matching settings."""
         return {
             'enabled': self.is_enabled(),
+            'guided_detection': self.guided_detection_checkbox.isChecked(),
             'high_priority': self.high_priority_checkbox.isChecked(),
             'allow_duplicates': self.allow_duplicates_checkbox.isChecked(),
             'matching_mode': self.matching_mode_combo.currentIndex(),
@@ -939,6 +950,7 @@ class RTTableFrame(QWidget):
             p = method.rt_matching
             self.enable_checkbox.setChecked(
                 p.enabled if p.enabled is not None else bool(method.rt_table))
+            self.guided_detection_checkbox.setChecked(p.guided_detection)
             self.matching_mode_combo.setCurrentIndex(p.matching_mode)
             self.tolerance_spin.setValue(p.tolerance)
             self.window_expansion_spin.setValue(p.window_expansion)
@@ -985,6 +997,7 @@ class RTTableFrame(QWidget):
         w = getattr(self, "normalized_weights", {"start": 0.25, "apex": 0.50, "end": 0.25})
         return RTMatchingParams(
             enabled=self.enable_checkbox.isChecked(),
+            guided_detection=self.guided_detection_checkbox.isChecked(),
             matching_mode=self.matching_mode_combo.currentIndex(),
             tolerance=self.tolerance_spin.value(),
             window_expansion=self.window_expansion_spin.value(),

@@ -84,3 +84,22 @@ def test_method_params_roundtrip_through_convert_and_process():
     params = convert_params_for_processor(method.to_processor_params())
     processed = ChromatogramProcessor().process(x, y, params)
     assert len([t for t in processed['peaks_x'] if 4.2 < t < 5.1]) >= 4
+
+
+def test_process_endpoint_accepts_rt_guided_detection():
+    x = np.arange(0.0, 1.0, 0.001)
+    y = (1000 * np.exp(-0.5 * ((x - 0.3) / 0.015) ** 2)
+         + 80 * np.exp(-0.5 * ((x - 0.65) / 0.015) ** 2))
+    y += np.random.default_rng(42).normal(0, 0.5, len(x))
+    response = client.post('/api/process', json={
+        'x': x.tolist(), 'y': y.tolist(),
+        'params': {
+            'smoothing': {'enabled': False}, 'baseline': {'enabled': False},
+            'peaks': {'enabled': True, 'min_prominence': 200, 'min_width': 0},
+            'rt_guided': {'enabled': True, 'entries': [
+                {'compound': 'weak', 'start': 0.61, 'apex': 0.65, 'end': 0.69}]},
+        },
+    })
+    assert response.status_code == 200, response.text
+    assert any(m.get('rt_guided') and abs(m['x'] - 0.65) < 0.01
+               for m in response.json()['peak_metadata'])

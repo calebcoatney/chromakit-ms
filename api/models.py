@@ -19,6 +19,7 @@ from logic.method import (
     IntegrationSubParams,
     PeakWindow,
     RiderParams,
+    RTTableEntry,
 )
 
 
@@ -28,6 +29,11 @@ class LoadFileRequest(BaseModel):
     """Request to load a .D file."""
     file_path: str = Field(..., description="Full path to .D directory")
     detector: Optional[str] = Field(None, description="Specific detector to use (e.g. 'FID1A'). Auto-detects if omitted.")
+
+
+class RTGuidedParams(BaseModel):
+    enabled: bool = False
+    entries: List[RTTableEntry] = Field(default_factory=list)
 
 
 class ProcessingParams(BaseModel):
@@ -43,6 +49,7 @@ class ProcessingParams(BaseModel):
     outside_windows: Literal["ignore", "global"] = "ignore"
     # API callers that omit rider settings keep the old split behaviour.
     rider: RiderParams = Field(default_factory=lambda: RiderParams(rider_integration='split'))
+    rt_guided: RTGuidedParams = Field(default_factory=RTGuidedParams)
 
 
 class ProcessRequest(BaseModel):
