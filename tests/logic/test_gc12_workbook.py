@@ -99,6 +99,20 @@ def test_paired_workbook_layout(tmp_path):
     assert g1.max_column <= 15 and g2.max_column <= 15
 
 
+def test_batch_workbook_rounds_area_values_on_both_channels(tmp_path):
+    peaks = [
+        {**PEAKS[0], "area": 123.49},
+        {**PEAKS[1], "area": 54.50001},
+    ]
+    i1, i2, _ = build(tmp_path, peaks=peaks)
+    book, _ = write(tmp_path, i1, i2)
+    for sheet in ("GC1 raw formatting", "GC2 raw formatting"):
+        ws = book[sheet]
+        assert [ws[cell].value for cell in ("E5", "E6", "M5", "M6")] == [123, 55, 123, 55]
+        assert ws["B6"].value == 5.234
+        assert ws["D6"].value == 0.2
+
+
 def test_unidentified_peaks_are_written(tmp_path):
     i1, i2, _ = build(tmp_path)
     book, _ = write(tmp_path, i1, i2)

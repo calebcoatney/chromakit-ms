@@ -171,7 +171,7 @@ def write_timestamp_cell(ws, row: int, col: int, ts, fmt: str, font):
     return cell
 
 
-def get_peak_value(peak: dict, key: str):
+def get_peak_value(peak: dict, key: str, *, integer_area: bool = False):
     """Return the cell value for *key* from a peak dict, with type coercion."""
     if key == 'quality_issues':
         # Derived: combine is_saturated / is_convoluted / quality_issues list
@@ -203,6 +203,8 @@ def get_peak_value(peak: dict, key: str):
     try:
         if key in _int_keys:
             return int(raw)
+        if key == 'area' and integer_area:
+            return round(float(raw))
         if key in _float_keys:
             return round(float(raw), 4)
     except (ValueError, TypeError):
@@ -224,7 +226,8 @@ def channel_width(cfg: dict) -> int:
 
 def write_channel_block(ws, row: int, col: int, json_data: dict, cfg: dict, *,
                         skip_unidentified: bool = False,
-                        skip_unquantitated: bool = False):
+                        skip_unquantitated: bool = False,
+                        integer_area: bool = False):
     """Write one channel's header fields, column headers and peak rows at (*row*, *col*).
 
     Returns ``(next_empty_row, skipped_count)``.
@@ -276,7 +279,8 @@ def write_channel_block(ws, row: int, col: int, json_data: dict, cfg: dict, *,
             continue
         has_quality_issue = bool(get_peak_value(peak, 'quality_issues'))
         for i, col_cfg in enumerate(enabled_columns):
-            ws.cell(row=row, column=col + i, value=get_peak_value(peak, col_cfg['key']))
+            ws.cell(row=row, column=col + i,
+                    value=get_peak_value(peak, col_cfg['key'], integer_area=integer_area))
         if has_quality_issue:
             for i in range(n_cols):
                 ws.cell(row=row, column=col + i).fill = _QUALITY_FILL

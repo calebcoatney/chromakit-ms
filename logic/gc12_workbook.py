@@ -275,7 +275,8 @@ def _write_injection_block(ws, row: int, inj: Injection) -> int:
                     "sample_id": inj.sample, "peaks": []}
         data = {**data, "timestamp": ts}
         nxt, _ = write_channel_block(ws, row, col, data, _CFG,
-                                     skip_unidentified=False, skip_unquantitated=False)
+                                     skip_unidentified=False, skip_unquantitated=False,
+                                     integer_area=True)
         line = _status_line(ch, len(data["peaks"]))
         if line:
             nxt = _write_status_row(ws, nxt, col, line)
