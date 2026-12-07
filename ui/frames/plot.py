@@ -411,7 +411,11 @@ class PlotFrame(QWidget):
                         marker_y += data['baseline_y'][idx]
                 
                 marker_line = None
-                if meta['type'] == 'peak':
+                if meta.get('rt_guided'):
+                    marker_line, = self.chromatogram_ax.plot(marker_x, marker_y, marker='D', color='purple',
+                                         markersize=6, alpha=0.9,
+                                         label='RT-guided (review)' if 'RT-guided (review)' not in self.chromatogram_ax.get_legend_handles_labels()[1] else None)
+                elif meta['type'] == 'peak':
                     marker_line, = self.chromatogram_ax.plot(marker_x, marker_y, marker='*', color='orange',
                                          markersize=8, alpha=0.9,
                                          label='Peak' if 'Peak' not in self.chromatogram_ax.get_legend_handles_labels()[1] else None)
@@ -1060,6 +1064,9 @@ class PlotFrame(QWidget):
                     annotation_text += f" [MS: {peak.Qual:.3f}]"
                 else:
                     annotation_text += " [Manual]"
+
+            if "RT-guided candidate: review" in getattr(peak, 'quality_issues', []):
+                annotation_text += "\nRT-guided candidate: review"
             
             if hasattr(peak, 'is_saturated') and peak.is_saturated:
                 annotation_text += "\n⚠️ DETECTOR SATURATION"
@@ -1069,7 +1076,8 @@ class PlotFrame(QWidget):
                 annotation_text += "\n⚠️ Possible convolution"
                 if hasattr(peak, 'quality_issues') and peak.quality_issues:
                     for issue in peak.quality_issues:
-                        annotation_text += f"\n • {issue}"
+                        if issue != "RT-guided candidate: review":
+                            annotation_text += f"\n • {issue}"
                 else:
                     if hasattr(peak, 'asymmetry') and peak.asymmetry is not None:
                         annotation_text += f"\n • Asym: {peak.asymmetry:.2f}"

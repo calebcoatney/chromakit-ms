@@ -442,6 +442,36 @@ class ChromatogramProcessor:
         else:
             peaks_x, peaks_y, peak_metadata, range_excluded_x, _ = self._detect_all(
                 x_values, baseline_corrected_y, smoothed_y, params, ms_range)
+        guided = params.get('rt_guided') or {}
+        if (guided.get('enabled') and params['peaks']['enabled']
+                and params['peaks'].get('mode', 'classical') == 'classical'):
+            from logic.rt_guided import add_rt_candidates
+            detection_signal = self._smooth_full(baseline_corrected_y, params['smoothing'])
+            detection_pieces = []
+            for w in windows:
+                earlier = shared_edge_neighbour(windows, w, 'start')
+                if not differs[w['id']] and not (earlier and differs[earlier['id']]):
+                    continue
+                n_w = int(((x_values >= w['start']) & (x_values <= w['end'])).sum())
+                if not n_w:
+                    continue
+                w_smoothing = _smoothing_of(w)
+                trace = (self._smooth_full(baseline_corrected_y, w_smoothing)
+                         if differs[w['id']] else detection_signal)
+                previous = _smoothing_of(earlier) if earlier else params['smoothing']
+                k_left = blend_points(previous, w_smoothing, n_w)
+                k_right = (0 if shared_edge_neighbour(windows, w, 'end')
+                           else blend_points(params['smoothing'], w_smoothing, n_w))
+                detection_pieces.append((w, trace, k_left, k_right))
+            if detection_pieces:
+                detection_signal = stitch_smoothed(x_values, detection_signal, detection_pieces)
+            additions = add_rt_candidates(
+                x_values, baseline_corrected_y, detection_signal, peak_metadata,
+                guided.get('entries', []), windows, outside, ms_range)
+            if additions:
+                peak_metadata = sorted(peak_metadata + additions, key=lambda m: m['x'])
+                peaks_x = np.asarray([m['x'] for m in peak_metadata])
+                peaks_y = np.asarray([m['y'] for m in peak_metadata])
         # Window spans for readers of the legacy key (mirrors the saved method).
         range_filters = [[w['start'], w['end']] for w in windows] if outside == 'ignore' else []
 

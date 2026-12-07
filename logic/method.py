@@ -298,6 +298,7 @@ class RTMatchingParams(BaseModel):
     weights: RTMatchingWeights = Field(default_factory=RTMatchingWeights)
     allow_duplicates: bool = True
     high_priority: bool = False
+    guided_detection: bool = False
 
 
 class GCxGCParams(BaseModel):
@@ -489,7 +490,12 @@ class ChromaMethod(BaseModel):
         serializes lambda fields using their 'lambda' alias so the
         processor receives the expected key names.
         """
-        return self.model_dump(by_alias=True, exclude=_METADATA_FIELDS)
+        params = self.model_dump(by_alias=True, exclude=_METADATA_FIELDS)
+        params["rt_guided"] = {
+            "enabled": self.rt_matching.guided_detection,
+            "entries": [entry.model_dump() for entry in self.rt_table],
+        }
+        return params
 
     def rt_table_as_dataframe(self) -> "pd.DataFrame":
         """Return the embedded RT table as a DataFrame with the GUI's column
