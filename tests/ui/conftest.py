@@ -38,3 +38,16 @@ def _no_close_prompt(monkeypatch):
     """
     from ui.app import ChromaKitApp
     monkeypatch.setattr(ChromaKitApp, "_maybe_prompt_save", lambda self: True)
+
+
+@pytest.fixture(autouse=True)
+def _inline_compute(monkeypatch):
+    """Run the app's background processing and integration inline.
+
+    Most ui/ tests assert right after on_integrate()/on_parameters_changed(); inline jobs keep
+    them synchronous while still going through the same snapshot -> compute -> commit path.
+    tests/ui/test_background_compute.py swaps in the real threaded runner.
+    """
+    from ui.app import ChromaKitApp
+    from ui.background_compute import InlineComputeRunner
+    monkeypatch.setattr(ChromaKitApp, "_make_compute_runner", lambda self: InlineComputeRunner())

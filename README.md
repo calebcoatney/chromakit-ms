@@ -77,8 +77,8 @@ chromakit-ms
 
 Use the file tree to select an Agilent `.D` directory. The application displays the chromatogram and TIC, and provides controls for processing parameters, peak integration, MS search, quantitation, and batch automation.
 
-For experimental RT-guided detection, add valid start, apex, and end times to
-the RT Table, then enable **RT-guided peak detection** in RT Matching Settings.
+For RT-guided detection, add valid start, apex, and end times to the RT Table,
+then enable **RT-guided peak detection** in Parameters under Peak Detection.
 In classical mode, the application searches unfilled RT windows for weak peaks
 or fit-supported shoulders. Accepted candidates are integrated and marked in
 purple for review. A table entry does not guarantee a peak, and area rejection

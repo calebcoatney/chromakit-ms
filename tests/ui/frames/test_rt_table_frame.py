@@ -55,19 +55,6 @@ def test_get_rt_entries_and_matching_params(qtbot):
     assert params.high_priority is True
 
 
-def test_rt_guided_detection_control_roundtrips_with_method(qtbot):
-    frame = _make(qtbot)
-    method = _method_with_rt()
-    frame.apply_method(method)
-    assert not frame.guided_detection_checkbox.isChecked()
-    frame.guided_detection_checkbox.setChecked(True)
-    method.rt_matching = frame.get_matching_params()
-    assert method.rt_matching.guided_detection
-    frame.guided_detection_checkbox.setChecked(False)
-    frame.apply_method(method)
-    assert frame.guided_detection_checkbox.isChecked()
-
-
 def test_apply_method_does_not_emit_rt_table_changed(qtbot):
     frame = _make(qtbot)
     fired = []

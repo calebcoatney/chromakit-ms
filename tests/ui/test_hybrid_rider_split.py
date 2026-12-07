@@ -17,9 +17,10 @@ def test_hybrid_classical_peaks_integrated_in_split_mode():
     deconv = {'peaks': [deconv_peak], 'x_peaks': [np.zeros(3)], 'y_peaks': [np.zeros(3)],
               'baseline_peaks': [np.zeros(3)], 'retention_times': [0.01], 'integrated_areas': [0.0],
               'integration_bounds': [(0.0, 0.02)], 'peaks_list': [deconv_peak]}
-    app = SimpleNamespace(current_processed=processed, processor=ChromatogramProcessor(),
-                          _method_area_factor=lambda: None, _integrate_peak_splitting=lambda: deconv)
-    merged = ChromaKitApp._integrate_hybrid(app, {'peak_splitting': {'windows': []}}, None, None)
+    app = SimpleNamespace(processor=ChromatogramProcessor(),
+                          _integrate_peak_splitting=lambda processed, area_factor: deconv)
+    merged = ChromaKitApp._integrate_hybrid(app, processed, {'peak_splitting': {'windows': []}},
+                                            None, None, None)
     classical = [p for p in merged['peaks'] if p is not deconv_peak]
     assert len(classical) == 2
     assert all(p.skim_parent is None and p.skim_children is None and p.skim_decision is None
