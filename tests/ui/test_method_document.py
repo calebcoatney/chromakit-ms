@@ -376,7 +376,13 @@ def _open_file(app, monkeypatch, detectors=("FID1A", "FID2B")):
     app.data_handler.current_detector = "FID1A"
     monkeypatch.setattr(app.data_handler, "get_available_detectors", lambda: list(detectors))
     calls = {"process": [], "reload": []}
-    monkeypatch.setattr(app, "process_and_display", lambda *a, **k: calls["process"].append(app.parameters_frame.get_parameters()))
+    compute = app._compute_processing
+
+    def spy(inputs):
+        calls["process"].append(inputs["params"])
+        return compute(inputs)
+
+    monkeypatch.setattr(app, "_compute_processing", spy)
     monkeypatch.setattr(app, "on_file_selected", lambda path, **k: calls["reload"].append((path, k)))
     return calls
 
@@ -395,7 +401,7 @@ def test_load_method_reprocesses_open_file_with_new_params(qtbot, tmp_path, monk
 def test_load_method_without_open_file_only_fills_frames(qtbot, tmp_path, monkeypatch):
     app = _make(qtbot)
     calls = {"process": [], "reload": []}
-    monkeypatch.setattr(app, "process_and_display", lambda *a, **k: calls["process"].append(1))
+    monkeypatch.setattr(app, "_compute_processing", lambda *a, **k: calls["process"].append(1))
     monkeypatch.setattr(app, "on_file_selected", lambda *a, **k: calls["reload"].append(1))
     _load_with(app, monkeypatch, tmp_path)
     assert calls == {"process": [], "reload": []}

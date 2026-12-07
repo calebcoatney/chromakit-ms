@@ -32,6 +32,53 @@ def _segment_rows(frame):
     return [[float(t.item(r, c).text()) for c in (1, 2)] for r in range(1, t.rowCount())]
 
 
+def test_rt_guided_control_survives_method_reload_and_rt_table_edits(qtbot, tmp_path):
+    app = _app(qtbot)
+    control = app.parameters_frame.guided_detection_checkbox
+    assert "experimental" not in control.text().lower()
+    assert "\u24d8" in control.text()
+    assert control.toolTip()
+    assert not control.isChecked()
+    control.setChecked(True)
+    assert app.current_method.rt_matching.guided_detection
+    app.rt_table_frame.rt_table.set_rows([
+        {"Compound": "weak", "Start": 0.61, "Apex": 0.65, "End": 0.69},
+    ])
+    app.rt_table_frame.rt_table.table_edited.emit()
+    assert app.current_method.rt_matching.guided_detection
+    path = tmp_path / "guided.chromethod"
+    app.current_method.to_file(path)
+    app.current_method = ChromaMethod.from_file(path)
+    app._apply_method_to_frames()
+    assert app.parameters_frame.guided_detection_checkbox.isChecked()
+
+
+def test_rt_guided_parameter_toggle_reprocesses_open_chromatogram(qtbot):
+    import numpy as np
+
+    app = _app(qtbot)
+    app.auto_integrate_action.blockSignals(True)
+    app.auto_integrate_action.setChecked(False)
+    app.auto_integrate_action.blockSignals(False)
+    app.current_method = ChromaMethod.model_validate({
+        "name": "guided", "signal_type": "gc",
+        "smoothing": {"enabled": False}, "baseline": {"enabled": False},
+        "peaks": {"enabled": True, "min_prominence": 200, "min_width": 0},
+        "shoulders": {"enabled": False},
+        "rt_table": [{"compound": "weak", "start": 0.61, "apex": 0.65, "end": 0.69}],
+    })
+    app._apply_method_to_frames()
+    app.current_x = np.arange(0.0, 1.0, 0.001)
+    app.current_y = (1000 * np.exp(-0.5 * ((app.current_x - 0.3) / 0.015) ** 2)
+                     + 80 * np.exp(-0.5 * ((app.current_x - 0.65) / 0.015) ** 2)
+                     + np.random.default_rng(42).normal(0, 0.5, len(app.current_x)))
+    app.parameters_frame.guided_detection_checkbox.setChecked(True)
+    assert any(m.get("rt_guided") for m in app.current_processed["peak_metadata"])
+    app.parameters_frame.guided_detection_checkbox.setChecked(False)
+    assert not any(m.get("rt_guided") for m in app.current_processed["peak_metadata"])
+    qtbot.wait(50)
+
+
 def test_break_points_and_range_filters_survive_save_and_load(qtbot, tmp_path, monkeypatch):
     first = _app(qtbot)
     pf = first.parameters_frame

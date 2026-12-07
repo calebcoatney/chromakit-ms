@@ -426,7 +426,7 @@ def test_gcxgc_edit_does_not_trigger_1d_reprocessing(gcxgc_app, monkeypatch):
     user to load data."""
     app, _ = gcxgc_app
     ran = []
-    monkeypatch.setattr(app, "process_and_display", lambda *a, **k: ran.append(True))
+    monkeypatch.setattr(app, "_compute_processing", lambda *a, **k: ran.append(True))
     app.status_bar.showMessage("")
     app.parameters_frame.gcxgc_min_sub_peaks_spin.setValue(4)
     assert ran == []

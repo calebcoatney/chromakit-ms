@@ -1291,7 +1291,8 @@ class PlotFrame(QWidget):
         self._apply_segment_fade()   # the shading above is new since the overlay drew
         
         # Update the plot
-        self.canvas.draw_idle()
+        self.canvas.draw()
+        self.canvas.repaint()
     
     # ── segment overlay ──────────────────────────────────────────────────────
 

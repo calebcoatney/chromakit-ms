@@ -111,6 +111,14 @@ class ChromaKitApp(QMainWindow):
 
         # Initialize processor
         self.processor = ChromatogramProcessor()
+
+        # Interactive processing and integration run off the UI thread. Each request bumps
+        # its generation; a result whose generation is no longer current is dropped.
+        self._compute_runner = self._make_compute_runner()
+        self._processing_generation = 0
+        self._integration_generation = 0
+        self._processing_pending = False
+        self._integrate_after_processing = False
         
         # Add flag to track if real data is loaded
         self.real_data_loaded = False
@@ -238,6 +246,7 @@ class ChromaKitApp(QMainWindow):
         self.plot_frame.peak_selected.connect(self._on_gcxgc_peak_selected)
         self.parameters_frame.parameters_changed.connect(self.on_parameters_changed)
         self.parameters_frame.parameters_changed.connect(self._on_params_writeback)
+        self.parameters_frame.rt_guided_detection_changed.connect(self._on_rt_guided_detection_changed)
         self.parameters_frame.save_method_requested.connect(self.save_method)
         self.parameters_frame.load_method_requested.connect(self.load_method)
         self.parameters_frame.gcxgc_display_changed.connect(self._on_gcxgc_display_changed)
@@ -394,6 +403,61 @@ class ChromaKitApp(QMainWindow):
         QSettings("CalebCoatney", "ChromaKit").setValue("integration/auto_integrate", on)
         if on:
             self._schedule_auto_integrate()
+
+    def _make_compute_runner(self):
+        from ui.background_compute import SerialComputeRunner
+        return SerialComputeRunner(self)
+
+    def _invalidate_background_work(self):
+        """Drop every in-flight processing and integration result (the sample changed)."""
+        self._processing_generation += 1
+        self._integration_generation += 1
+        self._processing_pending = False
+        self._integrate_after_processing = False
+
+    def _request_processing(self, new_file=False, done_message=None):
+        """Process the current sample off the UI thread; only the newest request is drawn.
+
+        Integrates afterwards when Integrate was clicked meanwhile, or (debounced) when
+        Integrate Automatically is on."""
+        if self.current_x is None or self.current_y is None:
+            return
+        if getattr(self, 'current_batch_directory', None):
+            # A batch shares this sample state with its worker: keep the synchronous path.
+            self.process_and_display(self.current_x, self.current_y, new_file=new_file,
+                                     profile=self.current_profile)
+            if done_message:
+                self.status_bar.showMessage(done_message)
+            return
+        if len(self.current_x) != len(self.current_y):
+            print(f"Data length mismatch: x={len(self.current_x)}, y={len(self.current_y)}")
+            return
+        inputs = self._processing_inputs(self.current_x, self.current_y, self.current_profile)
+        self._invalidate_background_work()
+        self._processing_pending = True
+        generation = self._processing_generation
+
+        def is_current():
+            return generation == self._processing_generation
+
+        def done(processed):
+            self._processing_pending = False
+            self._commit_processing(processed, inputs, new_file=new_file)
+            if done_message:
+                self.status_bar.showMessage(done_message)
+            if self._integrate_after_processing:
+                self._integrate_after_processing = False
+                self.on_integrate()
+            else:
+                self._schedule_auto_integrate()
+
+        def failed(error):
+            self._processing_pending = False
+            self._integrate_after_processing = False
+            self.status_bar.showMessage(f"Processing failed: {error}")
+
+        self._compute_runner.submit(lambda: self._compute_processing(inputs), done, failed,
+                                    is_current=is_current)
 
     def _schedule_auto_integrate(self):
         """Integrate shortly, if Integrate Automatically is on (restarts on each call)."""
@@ -591,8 +655,7 @@ class ChromaKitApp(QMainWindow):
                     note += f"GCxGC layout from the method ignored: {e}. "
                 self._render_gcxgc_frames()
         elif self.current_x is not None and self.current_y is not None:
-            self.process_and_display(self.current_x, self.current_y, new_file=False, profile=self.current_profile)
-            self._schedule_auto_integrate()
+            self._request_processing()
         self.status_bar.showMessage(f"{load_message}{note}Applied method '{method.name}' to {sample}")
 
     def apply_batch_method(self, method):
@@ -671,6 +734,8 @@ class ChromaKitApp(QMainWindow):
         load_thread = getattr(getattr(self, "ms_frame", None), "load_thread", None)
         if load_thread is not None and load_thread.isRunning():
             load_thread.wait()
+        self._invalidate_background_work()
+        self._compute_runner.shutdown()
         super().closeEvent(event)
 
     def _on_params_writeback(self, params):
@@ -721,12 +786,20 @@ class ChromaKitApp(QMainWindow):
         was_guided = self.current_method.rt_matching.guided_detection
         self.current_method.rt_table = self.rt_table_frame.get_rt_entries()
         self.current_method.rt_matching = self.rt_table_frame.get_matching_params()
+        self.current_method.rt_matching.guided_detection = was_guided
         self._mark_dirty(True)
-        if ((was_guided or self.current_method.rt_matching.guided_detection)
-                and self.current_x is not None and self.current_y is not None
+        if (was_guided and self.current_x is not None and self.current_y is not None
                 and not self._gcxgc_mode):
-            self.process_and_display(self.current_x, self.current_y, profile=self.current_profile)
-            self._schedule_auto_integrate()
+            self._request_processing()
+
+    def _on_rt_guided_detection_changed(self, enabled):
+        if self._loading_method:
+            return
+        self.current_method.rt_matching.guided_detection = enabled
+        self._mark_dirty(True)
+        if (self.current_x is not None and self.current_y is not None
+                and not self._gcxgc_mode):
+            self._request_processing()
 
     def _on_rf_writeback(self, *args):
         """Pull the RF table back into current_method on any RF-grid edit.
@@ -1144,6 +1217,8 @@ class ChromaKitApp(QMainWindow):
             # Reset current data to prevent length mismatches
             self.current_x = None
             self.current_y = None
+            self.current_processed = None
+            self._invalidate_background_work()
             
             # Normalize path
             folder_path = os.path.normpath(os.path.abspath(folder_path))
@@ -1288,10 +1363,6 @@ class ChromaKitApp(QMainWindow):
                     self.current_x = interp_x
                     self.current_y = interp_y
                     
-                    # Process with current parameters and display
-                    # Pass the active profile to process() for stage-gating and defaults
-                    self.process_and_display(self.current_x, self.current_y, profile=self.current_profile)
-                    
                     # Set flag that real data is loaded
                     self.real_data_loaded = True
             
@@ -1327,10 +1398,8 @@ class ChromaKitApp(QMainWindow):
             self.button_frame.enable_export(True)
 
             # Final display update (skip for GCxGC mode)
-            if not self._gcxgc_mode:
-                self.process_and_display(self.current_x, self.current_y, new_file=True, profile=self.current_profile)
-                if not batch_mode:
-                    self._schedule_auto_integrate()
+            if not self._gcxgc_mode and not batch_mode:
+                self._request_processing(new_file=True)
         except Exception as e:
             # Handle any errors during loading
             new_run = data.get('metadata', {}).get('gcxgc_run') if isinstance(data, dict) else None
@@ -2193,6 +2262,7 @@ class ChromaKitApp(QMainWindow):
         processing the earlier sample and exporting its peaks into whatever folder
         data_handler.current_directory_path still names."""
         self.current_processed = None
+        self._invalidate_background_work()
         self._clear_segment_warnings()
         for name in ('integrated_peaks', 'integration_results'):
             if hasattr(self, name):
@@ -2419,6 +2489,12 @@ class ChromaKitApp(QMainWindow):
         if self._gcxgc_mode:
             self._run_gcxgc_processing()
             return
+
+        if self._processing_pending:
+            # Integrate the result being processed, not the one it is about to replace
+            self._integrate_after_processing = True
+            self.status_bar.showMessage("Integrating once processing finishes...")
+            return
         
         if not hasattr(self, 'current_processed') or self.current_processed is None:
             self.status_bar.showMessage("No data available for integration")
@@ -2459,9 +2535,27 @@ class ChromaKitApp(QMainWindow):
                 'high_corr_threshold': self.ms_frame.search_options.get('high_corr_threshold', 0.5)
             }
         
-        # Use our non-UI integration method (reuses core logic)
-        self._area_rejected_rts = []
-        integration_results = self.integrate_peaks_no_ui(ms_data=ms_data, quality_options=quality_options)
+        # Integrate off the UI thread; shade and export on it, unless the data changed meanwhile
+        inputs = self._integration_inputs(params, ms_data, quality_options)
+        self._integration_generation += 1
+        generation = self._integration_generation
+
+        def is_current():
+            return (generation == self._integration_generation
+                    and self.current_processed is inputs['processed'])
+
+        def done(results):
+            self._area_rejected_rts = []
+            self._commit_integration(self._finalize_integration(results))
+
+        def failed(error):
+            self.status_bar.showMessage(f"Integration failed: {error}")
+
+        self._compute_runner.submit(lambda: self._compute_integration(inputs), done, failed,
+                                    is_current=is_current)
+
+    def _commit_integration(self, integration_results):
+        """Show and export finished integration results (UI thread)."""
         # Peaks below Area Reject are not results: drop their detection markers too
         self.plot_frame.hide_peak_markers(self._area_rejected_rts)
         
@@ -2547,78 +2641,100 @@ class ChromaKitApp(QMainWindow):
             if not peaks_enabled and not neg_peaks_enabled:
                 return None
 
-            peak_mode = params['peaks'].get('mode', 'classical')
-
-            if peak_mode == 'peak_splitting':
-                deconv_windows = params.get('peak_splitting', {}).get('windows', [])
-                if deconv_windows:
-                    # Hybrid mode: integrate classical peaks outside windows
-                    # with the normal integrator, peak splitting components with the
-                    # peak splitting integrator, then merge.
-                    integration_results = self._integrate_hybrid(
-                        params, ms_data, quality_options,
-                    )
-                else:
-                    # Full peak splitting — all peaks are peak splitting components
-                    integration_results = self._integrate_peak_splitting()
-            else:
-                # Extract peak groups from parameters
-                peak_groups = params.get('integration', {}).get('peak_groups', [])
-
-                # Perform integration - CORE FUNCTIONALITY WITHOUT UI UPDATES
-                # Pass the active profile for feature class selection
-                profile = self.current_profile
-                integration_results = self.processor.integrate_peaks(
-                    processed_data=self.current_processed,
-                    ms_data=ms_data,
-                    quality_options=quality_options,
-                    area_factor=self._method_area_factor(),
-                    peak_groups=peak_groups if peak_groups else None,
-                    profile=profile
-                )
-
-            # Check if integration was successful
-            if not integration_results or not integration_results['peaks']:
-                return None
-
-            # Area Reject (initial + timed) drops small peaks from every integration path
-            from logic.area_reject import apply_area_reject
-            apply_area_reject(integration_results, params['peaks'].get('area_reject', 0.0),
-                              params['peaks'].get('area_reject_events'))
-            self._area_rejected_rts = list(integration_results.get('area_rejected_rts', []))
-            if not integration_results['peaks']:
-                return None
-
-            # Apply RT matching to peaks if enabled
-            self._apply_rt_matching_to_peaks(integration_results['peaks'])
-
-            # RF-table amounts go on the peaks here, before anything exports them:
-            # Integrate and the batch worker both write out what this returns.
-            if (self.current_method.quant_strategy == "rf_table"
-                    and self.quantitation_frame.is_enabled()):
-                self._quantitate_rf(integration_results['peaks'])
-
-            # Store integration results
-            self.integration_results = integration_results
-
-            # Store peaks separately for easier access
-            self.integrated_peaks = integration_results['peaks']
-
-            return integration_results
+            inputs = self._integration_inputs(params, ms_data, quality_options)
+            return self._finalize_integration(self._compute_integration(inputs))
 
         except Exception as e:
             print(f"Error in integrate_peaks_no_ui: {str(e)}")
             traceback.print_exc()
             return None
 
-    def _integrate_peak_splitting(self):
+    def _integration_inputs(self, params, ms_data, quality_options):
+        """Snapshot everything integration reads from the app, so it can run on any thread."""
+        return {
+            'processed': self.current_processed,
+            'params': params,
+            'ms_data': ms_data,
+            'quality_options': quality_options,
+            'area_factor': self._method_area_factor(),
+            'profile': self.current_profile,
+        }
+
+    def _compute_integration(self, inputs):
+        """Integrate a snapshot and apply Area Reject. Touches no widgets (runs off the UI thread)."""
+        params = inputs['params']
+        processed = inputs['processed']
+        area_factor = inputs['area_factor']
+        peak_mode = params['peaks'].get('mode', 'classical')
+
+        if peak_mode == 'peak_splitting':
+            deconv_windows = params.get('peak_splitting', {}).get('windows', [])
+            if deconv_windows:
+                # Hybrid mode: integrate classical peaks outside windows
+                # with the normal integrator, peak splitting components with the
+                # peak splitting integrator, then merge.
+                integration_results = self._integrate_hybrid(
+                    processed, params, inputs['ms_data'], inputs['quality_options'], area_factor,
+                )
+            else:
+                # Full peak splitting — all peaks are peak splitting components
+                integration_results = self._integrate_peak_splitting(processed, area_factor)
+        else:
+            # Extract peak groups from parameters
+            peak_groups = params.get('integration', {}).get('peak_groups', [])
+
+            # Pass the active profile for feature class selection
+            integration_results = self.processor.integrate_peaks(
+                processed_data=processed,
+                ms_data=inputs['ms_data'],
+                quality_options=inputs['quality_options'],
+                area_factor=area_factor,
+                peak_groups=peak_groups if peak_groups else None,
+                profile=inputs['profile']
+            )
+
+        # Check if integration was successful
+        if not integration_results or not integration_results['peaks']:
+            return None
+
+        # Area Reject (initial + timed) drops small peaks from every integration path
+        from logic.area_reject import apply_area_reject
+        apply_area_reject(integration_results, params['peaks'].get('area_reject', 0.0),
+                          params['peaks'].get('area_reject_events'))
+        return integration_results
+
+    def _finalize_integration(self, integration_results):
+        """RT-match, quantitate and store computed results (UI thread). None when no peaks remain."""
+        if integration_results is None:
+            return None
+        self._area_rejected_rts = list(integration_results.get('area_rejected_rts', []))
+        if not integration_results['peaks']:
+            return None
+
+        # Apply RT matching to peaks if enabled
+        self._apply_rt_matching_to_peaks(integration_results['peaks'])
+
+        # RF-table amounts go on the peaks here, before anything exports them:
+        # Integrate and the batch worker both write out what this returns.
+        if (self.current_method.quant_strategy == "rf_table"
+                and self.quantitation_frame.is_enabled()):
+            self._quantitate_rf(integration_results['peaks'])
+
+        # Store integration results
+        self.integration_results = integration_results
+
+        # Store peaks separately for easier access
+        self.integrated_peaks = integration_results['peaks']
+
+        return integration_results
+
+    def _integrate_peak_splitting(self, processed, area_factor):
         """Integrate peaks using cached peak splitting components (EMG or geometric)."""
         from logic.deconvolution import (
             integrate_emg_components, integrate_deconv_components,
             EMGComponent, DeconvComponent,
         )
 
-        processed = self.current_processed
         visible_components = processed.get('fitted_curves', [])
         if not visible_components:
             return None
@@ -2630,7 +2746,7 @@ class ChromaKitApp(QMainWindow):
                 processed['x'],
                 processed['corrected_y'],
                 processed['baseline_y'],
-                self._method_area_factor(),
+                area_factor,
             )
         else:
             return integrate_emg_components(
@@ -2638,18 +2754,17 @@ class ChromaKitApp(QMainWindow):
                 processed['x'],
                 processed['corrected_y'],
                 processed['baseline_y'],
-                self._method_area_factor(),
+                area_factor,
             )
     
     def _method_area_factor(self):
         """Resolve the area multiplier from the method (None/0 => no scaling)."""
         return self.current_method.area_factor
 
-    def _integrate_hybrid(self, params, ms_data, quality_options):
+    def _integrate_hybrid(self, processed, params, ms_data, quality_options, area_factor):
         """Integrate peaks in hybrid mode: classical integrator for peaks
         outside peak splitting windows, peak splitting integrator for components inside.
         """
-        processed = self.current_processed
         deconv_windows = params.get('peak_splitting', {}).get('windows', [])
 
         # --- 1. Identify which peaks are classical vs deconv ---
@@ -2687,12 +2802,12 @@ class ChromaKitApp(QMainWindow):
                 processed_data=classical_processed,
                 ms_data=ms_data,
                 quality_options=quality_options,
-                area_factor=self._method_area_factor(),
+                area_factor=area_factor,
                 peak_groups=peak_groups if peak_groups else None,
             )
 
         # --- 3. Integrate peak splitting components ---
-        deconv_results = self._integrate_peak_splitting()
+        deconv_results = self._integrate_peak_splitting(processed, area_factor)
 
         # --- 4. Merge results, sorted by retention time ---
         if classical_results and deconv_results:
@@ -3174,10 +3289,6 @@ class ChromaKitApp(QMainWindow):
             print(f"Processing data with shape: x={len(self.current_x)}, y={len(self.current_y)}")
             self.status_bar.showMessage("Processing with updated parameters...")
             
-            # Process and display the data with new parameters
-            self.process_and_display(self.current_x, self.current_y, new_file=False, profile=self.current_profile)
-            self._schedule_auto_integrate()
-            
             # Update status message with details
             method_name = params['baseline']['method']
             lambda_val = params['baseline']['lambda']
@@ -3213,7 +3324,8 @@ class ChromaKitApp(QMainWindow):
             else:
                 msg = "Processing complete"
                 
-            self.status_bar.showMessage(msg)
+            # Process in the background; the summary shows once the new result is drawn
+            self._request_processing(done_message=msg)
             print(msg)
         else:
             print("No data available to process!")
@@ -3232,11 +3344,14 @@ class ChromaKitApp(QMainWindow):
 
         # Data is already interpolated to standard length
         print(f"Processing data with {len(x)} points")
+        inputs = self._processing_inputs(x, y, profile)
+        processed = self._compute_processing(inputs)
+        self._commit_processing(processed, inputs, new_file=new_file, skip_render=skip_render)
 
-        # Get current parameters
+    def _processing_inputs(self, x, y, profile):
+        """Snapshot everything processing reads from the UI, so it can run on any thread."""
         params = self.parameters_frame.get_parameters()
         params['rt_guided'] = self.current_method.to_processor_params()['rt_guided']
-        peak_mode = params['peaks'].get('mode', 'classical')
 
         # Get MS data range if available
         ms_range = None
@@ -3247,13 +3362,25 @@ class ChromaKitApp(QMainWindow):
                 ms_range = (ms_min, ms_max)
                 print(f"Using MS range for peak filtering: {ms_min:.2f} to {ms_max:.2f} min")
 
-        # Process the data (already interpolated)
+        return {'x': np.array(x, copy=True), 'y': np.array(y, copy=True), 'params': params,
+                'ms_range': ms_range, 'profile': profile}
+
+    def _compute_processing(self, inputs):
+        """Process a snapshot from _processing_inputs. Touches no widgets (runs off the UI thread)."""
+        params = inputs['params']
         # Pass the active profile for defaults and stage-gating
-        processed = self.processor.process(x, y, params, ms_range, profile=profile)
+        processed = self.processor.process(inputs['x'], inputs['y'], params, inputs['ms_range'],
+                                           profile=inputs['profile'])
 
         # --- Peak splitting mode: replace classical peaks with U-Net pipeline ---
-        if peak_mode == 'peak_splitting' and params['peaks']['enabled']:
+        if params['peaks'].get('mode', 'classical') == 'peak_splitting' and params['peaks']['enabled']:
             self._apply_peak_splitting(processed, params)
+        return processed
+
+    def _commit_processing(self, processed, inputs, new_file=False, skip_render=False):
+        """Make *processed* the current result and draw it (UI thread)."""
+        params = inputs['params']
+        ms_range = inputs['ms_range']
 
         # Always store for downstream use (integration, export)
         self.current_processed = processed

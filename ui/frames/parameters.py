@@ -114,6 +114,7 @@ class ParametersFrame(QWidget):
     
     # Add signal for when parameters change
     parameters_changed = Signal(dict)
+    rt_guided_detection_changed = Signal(bool)
     gcxgc_display_changed = Signal()      # display-only GCxGC change (TIC source): redraw, never reprocess
     # None, or {'id','label','start','end','partway':[t...]} of the open segment (draft values)
     segment_state_changed = Signal(object)
@@ -131,6 +132,7 @@ class ParametersFrame(QWidget):
         
         # Track which methods use lambda
         self.lam_methods = {"asls", "airpls", "arpls", "mixture_model", "irsqr"}
+        self._rt_guided_detection = False
         
         # Current parameters dictionary - update the baseline section
         self.current_params = {
@@ -666,6 +668,11 @@ class ParametersFrame(QWidget):
         self.peaks_enabled.setChecked(self.current_params['peaks']['enabled'])
         self.peaks_enabled.stateChanged.connect(self._on_peaks_toggled)
         form_layout.addRow(self.peaks_enabled)
+
+        self.guided_detection_checkbox = QCheckBox("RT-guided peak detection")
+        self.guided_detection_checkbox.setChecked(self._rt_guided_detection)
+        self.guided_detection_checkbox.toggled.connect(self._on_guided_detection_toggled)
+        form_layout.addRow(self.guided_detection_checkbox)
 
         # Peak detection mode combo box
         self.peak_mode_combo = QComboBox()
@@ -2079,6 +2086,10 @@ class ParametersFrame(QWidget):
         """Get the current processing parameters"""
         return self.current_params
 
+    def _on_guided_detection_toggled(self, enabled):
+        self._rt_guided_detection = enabled
+        self.rt_guided_detection_changed.emit(enabled)
+
     def set_section_visibility(self, visibility: dict):
         """Show/hide parameter sections based on visibility dict.
         
@@ -2361,6 +2372,7 @@ class ParametersFrame(QWidget):
         """
         self.cancel_open_segment(emit=False)  # no draft leaks into the loaded method
         self.current_params = method.to_gui_params()
+        self._rt_guided_detection = method.rt_matching.guided_detection
         self._reinitialize_controls()
 
     def _reinitialize_controls(self):

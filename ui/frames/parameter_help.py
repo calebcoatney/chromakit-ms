@@ -178,6 +178,13 @@ PARAMETER_HELP = {
             "Turns peak finding and integration on or off. When off, only smoothing "
             "and baseline correction are shown."
         ),
+        "RT-guided peak detection": (
+            "<b>RT-guided peak detection</b><br>"
+            "In Classical mode, searches RT-table windows for weak peaks and shoulders "
+            "that the normal detector missed. Accepted candidates are integrated and "
+            "flagged for review. An RT entry alone does not guarantee a peak or confirm "
+            "its identity; area rejection and peak-window limits still apply."
+        ),
         "Detection Mode:": (
             "<b>Detection Mode</b><br>"
             "• <b>Classical</b>: scipy <i>find_peaks</i> on the corrected signal, using "

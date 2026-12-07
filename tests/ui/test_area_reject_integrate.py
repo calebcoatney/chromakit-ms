@@ -85,6 +85,31 @@ def test_every_peak_rejected_hides_every_marker(qtbot):
     assert _marker_xs(app) == []
 
 
+def test_integration_shading_is_drawn_before_export(qtbot, monkeypatch, tmp_path):
+    app = _app_with_two_peaks(qtbot, 0.0)
+    app.data_handler.current_directory_path = str(tmp_path)
+    canvas = app.plot_frame.canvas
+    drawn_with_shading = []
+    export_saw_shading = []
+    draw = canvas.draw
+
+    def record_draw(*args, **kwargs):
+        drawn_with_shading.append(any(
+            hasattr(collection, 'peak_number')
+            for collection in app.plot_frame.chromatogram_ax.collections
+        ))
+        return draw(*args, **kwargs)
+
+    def export(*args):
+        export_saw_shading.append(any(drawn_with_shading))
+        return {'messages': []}
+
+    monkeypatch.setattr(canvas, 'draw', record_draw)
+    monkeypatch.setattr(app.export_manager, 'export_after_integration', export)
+    app.on_integrate()
+    assert export_saw_shading == [True]
+
+
 @pytest.mark.parametrize('on', [True, False])
 def test_parameter_change_integrates_automatically_only_when_enabled(qtbot, monkeypatch, on):
     app = _app_with_two_peaks(qtbot, 0.0)

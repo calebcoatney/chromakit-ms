@@ -91,6 +91,32 @@ def _load_method(window, tmp_path, monkeypatch, **kw):
     window.load_method()
 
 
+def test_opening_chromatogram_processes_once(app):
+    window, tmp_path, _, mp = app
+    process = window._compute_processing
+    calls = []
+
+    def count_processing(*args, **kwargs):
+        calls.append(1)
+        return process(*args, **kwargs)
+
+    mp.setattr(window, "_compute_processing", count_processing)
+    _open(window, tmp_path, "sample.D")
+    assert len(calls) == 1
+
+
+def test_batch_load_defers_processing_to_batch_worker(app):
+    window, tmp_path, _, mp = app
+    _open(window, tmp_path, "previous.D")
+    calls = []
+    mp.setattr(window, "_compute_processing", lambda *args, **kwargs: calls.append(1))
+    path = tmp_path / "batch.D"
+    path.mkdir()
+    window.on_file_selected(str(path), batch_mode=True)
+    assert calls == []
+    assert window.current_processed is None
+
+
 # ── T1: the method's detector reloads the real file once ────────────────────
 
 @pytest.mark.parametrize("name, has_ms", [("gconly.D", False), ("gcms.D", True)])
