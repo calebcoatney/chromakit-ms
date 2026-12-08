@@ -230,6 +230,7 @@ def test_rf_dispatch_runs_and_updates_summary(qtbot):
     from logic.method import RFTableEntry
     app = _make(qtbot)
     app.current_method.quant_strategy = "rf_table"
+    app.current_method.rf_normalize = True
     app.current_method.rf_table = [
         RFTableEntry(compound="Hydrogen", response_factor=1000.0),
         RFTableEntry(compound="Carbon monoxide", response_factor=2000.0),
@@ -325,6 +326,7 @@ def test_rf_dispatch_passes_method_rf_unit(qtbot):
     from logic.method import RFTableEntry
     app = _make(qtbot)
     app.current_method.quant_strategy = "rf_table"
+    app.current_method.rf_normalize = True
     app.current_method.rf_unit = "area_per_wt_pct"
     app.current_method.rf_table = [RFTableEntry(compound="Hydrogen", response_factor=1000.0)]
     app.integrated_peaks = [_FakePeak("Hydrogen", 3000.0, 1.0)]

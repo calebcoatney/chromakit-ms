@@ -107,6 +107,11 @@ class ExportManager:
             if sf:
                 scaling_factors = sf
 
+        # RF-table quantitation: record what the amount is (its unit) and whether
+        # it was normalized, so exports can label it. Nothing else passes settings.
+        if quantitation_settings is None and self.app is not None:
+            quantitation_settings = _rf_quant_block(self.app)
+
         # Get detector name if not provided
         if detector is None and self.app and hasattr(self.app, 'data_handler'):
             detector = getattr(self.app.data_handler, 'current_detector', 'Unknown')
@@ -224,3 +229,18 @@ class ExportManager:
             summary.append(f"CSV: {', '.join(csv_triggers)}")
             
         return "; ".join(summary) if summary else "No automatic exports enabled"
+
+
+def _rf_quant_block(app) -> Optional[dict]:
+    """The RF-table quantitation the app's current method applied, or None."""
+    method = getattr(app, "current_method", None)
+    frame = getattr(app, "quantitation_frame", None)
+    if method is None or method.quant_strategy != "rf_table" or frame is None or not frame.is_enabled():
+        return None
+    from logic.rf_quantitation import RF_UNITS
+    return {
+        "strategy": "rf_table",
+        "rf_unit": method.rf_unit,
+        "amount_unit": RF_UNITS.get(method.rf_unit),   # e.g. "mol%"; None when unspecified
+        "normalized": method.rf_normalize,
+    }
