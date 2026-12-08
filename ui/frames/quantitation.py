@@ -264,11 +264,18 @@ class QuantitationFrame(QWidget):
         self.method_combo.setCurrentIndex(self._INDEX_BY_STRATEGY.get(strategy, 0))
 
     def apply_method(self, method):
-        """Apply a ChromaMethod's quant strategy to the combo (no change signal)."""
+        """Apply a ChromaMethod's quant strategy to the combo (no change signal).
+
+        A method with an RF strategy and both tables can quantitate on its own,
+        so loading it ticks Enable Quantitation; batch runs read the box. Other
+        methods leave the box as the user set it.
+        """
         self._applying = True
         try:
             self.select_strategy(method.quant_strategy)
             self._update_strategy_visibility()
+            if method.quant_strategy == "rf_table" and method.rt_table and method.rf_table:
+                self.enable_checkbox.setChecked(True)
         finally:
             self._applying = False
 

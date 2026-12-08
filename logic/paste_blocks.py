@@ -258,8 +258,13 @@ def write_channel_block(ws, row: int, col: int, json_data: dict, cfg: dict, *,
         row += 1
 
     # --- Peak table column headers (no blank spacer row) ---
+    quant = json_data.get("quantitation") or {}
+    amount_unit = quant.get("amount_unit") if isinstance(quant, dict) else None
     for i, col_cfg in enumerate(enabled_columns):
         col_name = col_cfg['custom_name'].strip() or col_cfg['display']
+        if col_cfg['key'] == 'raw_amount' and not col_cfg['custom_name'].strip() and amount_unit:
+            # the method's RF unit says what area/RF is, e.g. "Amount (mol%)"
+            col_name = f"Amount ({amount_unit})"
         cell = ws.cell(row=row, column=col + i, value=col_name)
         cell.font = _SUBHEADER_FONT
         cell.alignment = Alignment(horizontal='center')

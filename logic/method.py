@@ -9,6 +9,7 @@ File format: JSON with .chromethod extension.
 Layer rule: this module is in logic/ and must NOT import from api/ or ui/.
 """
 from __future__ import annotations
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -362,10 +363,12 @@ class ChromaMethod(BaseModel):
         description="RF response-factor unit code (see logic.rf_quantitation.RF_UNITS)",
     )
     rf_normalize: bool = Field(
-        default=True,
+        default=False,
         description="RF-table quant: also normalize the quantitated peaks to 100 % "
-                    "(composition_percent / mol_percent). False reports raw_amount "
-                    "(area / RF) only, e.g. for trace species in a balance gas.",
+                    "(composition_percent / mol_percent). Off by default: one detector "
+                    "channel closed to 100 % on its own is rarely a composition. False "
+                    "reports raw_amount (area / RF) only. A method file without this "
+                    "key normalizes, as it did when it was written (see from_file).",
     )
     signal_factor: Optional[float] = Field(
         default=None,
@@ -458,9 +461,17 @@ class ChromaMethod(BaseModel):
 
     @classmethod
     def from_file(cls, path: str | Path) -> "ChromaMethod":
-        """Load a .chromethod JSON file."""
+        """Load a .chromethod JSON file.
+
+        A file without ``rf_normalize`` predates the key or was written by hand
+        when normalizing was the default (the C1 controller's methods), so it
+        keeps normalizing; methods built in the app default to not normalizing.
+        """
         with open(path, "r", encoding="utf-8") as f:
-            return cls.model_validate_json(f.read())
+            data = json.loads(f.read())
+        if isinstance(data, dict) and "rf_normalize" not in data:
+            data["rf_normalize"] = True
+        return cls.model_validate(data)
 
     def to_file(self, path: str | Path) -> None:
         """Write this method to a .chromethod JSON file."""

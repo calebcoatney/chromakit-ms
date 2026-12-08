@@ -18,7 +18,9 @@ def client():
 
 
 def _method_file(tmp_path, quant_strategy=None, with_tables=False, rf_unit=None):
-    kw = {"name": "RAPIDS", "signal_type": "gc", "quant_strategy": quant_strategy}
+    # normalized, as the C1 controller's methods are (their files predate rf_normalize)
+    kw = {"name": "RAPIDS", "signal_type": "gc", "quant_strategy": quant_strategy,
+          "rf_normalize": True}
     if rf_unit is not None:
         kw["rf_unit"] = rf_unit
     m = ChromaMethod(**kw)
@@ -174,12 +176,12 @@ def test_run_rf_normalize_false_reports_raw_amount_only(client, tmp_path):
     assert not any("mol_percent" in p or "composition_percent" in p for p in body["peaks"])
 
 
-def test_rf_normalize_defaults_true_and_round_trips(tmp_path):
-    assert ChromaMethod(name="x", signal_type="gc").rf_normalize is True
-    m = ChromaMethod(name="x", signal_type="gc", rf_normalize=False)
+def test_rf_normalize_defaults_false_and_round_trips(tmp_path):
+    assert ChromaMethod(name="x", signal_type="gc").rf_normalize is False
+    m = ChromaMethod(name="x", signal_type="gc", rf_normalize=True)
     p = tmp_path / "m.chromethod"
     m.to_file(str(p))
-    assert ChromaMethod.from_file(str(p)).rf_normalize is False
+    assert ChromaMethod.from_file(str(p)).rf_normalize is True
 
 
 def test_run_skips_rt_matching_when_method_disables_it(client, tmp_path):
