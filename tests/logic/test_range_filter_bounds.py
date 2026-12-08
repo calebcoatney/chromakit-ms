@@ -131,3 +131,19 @@ def test_ms_range_dropped_neighbour_in_masked_region_keeps_area_finite():
         assert np.isfinite(p.area), f"NaN area at RT {p.retention_time:.3f}"
         assert p.start_time == pytest.approx(q.start_time)
         assert p.area == pytest.approx(q.area)
+
+
+def test_shoulder_bounds_outside_its_window_do_not_abort_integration(setup):
+    """An RT-guided shoulder whose fitted bounds fall outside its window must not empty the
+    integration slice (simpson raised on zero samples and the whole file lost its results)."""
+    proc, x, y, params = setup
+    processed = proc.process(x, y, params)
+    meta = processed['peak_metadata']
+    first = next(m for m in meta if abs(m['x'] - 4.0) < 0.05)
+    first.update(is_shoulder=True, type='shoulder',
+                 left_bound=int(np.searchsorted(x, 4.6)), right_bound=int(np.searchsorted(x, 4.8)),
+                 clamp=[3.8, 4.2])
+    peaks = proc.integrate_peaks(processed)['peaks']
+    kept = [p for p in peaks if abs(p.retention_time - 4.0) < 0.05]
+    assert len(kept) == 1
+    assert 3.8 <= kept[0].start_time <= kept[0].retention_time <= kept[0].end_time <= 4.2
