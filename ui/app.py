@@ -2561,6 +2561,8 @@ class ChromaKitApp(QMainWindow):
         
         # Check if integration was successful
         if not integration_results:
+            if hasattr(self, 'view_results_button'):
+                self.view_results_button.setVisible(False)
             self._peak_warnings = []       # no kept peaks for a break to fall inside
             self._push_segment_warnings()
             self.status_bar.showMessage(self._no_peaks_reason(self.parameters_frame.get_parameters()))
@@ -2690,25 +2692,31 @@ class ChromaKitApp(QMainWindow):
                 quality_options=inputs['quality_options'],
                 area_factor=area_factor,
                 peak_groups=peak_groups if peak_groups else None,
-                profile=inputs['profile']
+                profile=inputs['profile'],
+                area_reject=params['peaks'].get('area_reject', 0.0),
+                area_reject_events=params['peaks'].get('area_reject_events'),
             )
 
         # Check if integration was successful
-        if not integration_results or not integration_results['peaks']:
+        if not integration_results:
             return None
 
-        # Area Reject (initial + timed) drops small peaks from every integration path
-        from logic.area_reject import apply_area_reject
-        apply_area_reject(integration_results, params['peaks'].get('area_reject', 0.0),
-                          params['peaks'].get('area_reject_events'))
+        if peak_mode == 'peak_splitting' and not deconv_windows:
+            from logic.area_reject import apply_area_reject
+            apply_area_reject(integration_results, params['peaks'].get('area_reject', 0.0),
+                              params['peaks'].get('area_reject_events'))
         return integration_results
 
     def _finalize_integration(self, integration_results):
         """RT-match, quantitate and store computed results (UI thread). None when no peaks remain."""
         if integration_results is None:
+            self.integration_results = None
+            self.integrated_peaks = []
             return None
         self._area_rejected_rts = list(integration_results.get('area_rejected_rts', []))
         if not integration_results['peaks']:
+            self.integration_results = None
+            self.integrated_peaks = []
             return None
 
         # Apply RT matching to peaks if enabled
@@ -2804,10 +2812,16 @@ class ChromaKitApp(QMainWindow):
                 quality_options=quality_options,
                 area_factor=area_factor,
                 peak_groups=peak_groups if peak_groups else None,
+                area_reject=params.get('peaks', {}).get('area_reject', 0.0),
+                area_reject_events=params.get('peaks', {}).get('area_reject_events'),
             )
 
         # --- 3. Integrate peak splitting components ---
         deconv_results = self._integrate_peak_splitting(processed, area_factor)
+        if deconv_results:
+            from logic.area_reject import apply_area_reject
+            apply_area_reject(deconv_results, params.get('peaks', {}).get('area_reject', 0.0),
+                              params.get('peaks', {}).get('area_reject_events'))
 
         # --- 4. Merge results, sorted by retention time ---
         if classical_results and deconv_results:
@@ -2826,6 +2840,8 @@ class ChromaKitApp(QMainWindow):
             )
             for key in merged:
                 merged[key] = [merged[key][i] for i in sort_idx]
+            merged['area_rejected_rts'] = (classical_results.get('area_rejected_rts', [])
+                                           + deconv_results.get('area_rejected_rts', []))
 
             # Re-number peaks sequentially
             for i, peak in enumerate(merged['peaks']):

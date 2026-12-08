@@ -727,6 +727,7 @@ class ParametersFrame(QWidget):
         self.area_reject_spin.setValue(float(self.current_params['peaks'].get('area_reject') or 0.0))
         self.area_reject_spin.setToolTip(
             "Integrated peaks with a smaller area are not reported (same units as the Area column).\n"
+            "Each peak is checked before its group is summed.\n"
             "Timed events below change the value from their time on. 0 = off.")
         self.area_reject_spin.valueChanged.connect(self._on_area_reject_changed)
         form_layout.addRow("Area Reject:", self.area_reject_spin)
