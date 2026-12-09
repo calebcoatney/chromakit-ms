@@ -387,6 +387,11 @@ class ChromaKitApp(QMainWindow):
         self._apply_method_to_frames()
         self._update_window_title()
 
+        # The running version, always visible, so bug reports can say which one.
+        from chromakit_version import __version__
+        self.version_label = QLabel(f"ChromaKit {__version__}")
+        self.statusBar().addPermanentWidget(self.version_label)
+
         # Update notice: one background check at startup; failures are silent.
         self.update_button = None
         self._update_thread = None
