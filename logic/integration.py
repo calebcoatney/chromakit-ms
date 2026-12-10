@@ -1170,6 +1170,10 @@ class Integrator:
                     left_bound, right_bound, stop_info = walk_bounds(i, apex_x, peak_idx, is_shoulder,
                                                                      is_negative, [])
             left_stop_reason, right_stop_reason, threshold, apex_vertical_distance = stop_info
+            # Detected (e.g. RT-guided shoulder) bounds can lie outside the apex's window, so the
+            # window clamp inverts them; keep the apex inside its bounds so the slice is never empty.
+            if left_bound > right_bound:
+                left_bound, right_bound = min(left_bound, peak_idx), max(right_bound, peak_idx)
 
             # Check for problematic case: bounds too close to apex (indicating premature stop)
             if left_bound == peak_idx and right_bound == peak_idx:
