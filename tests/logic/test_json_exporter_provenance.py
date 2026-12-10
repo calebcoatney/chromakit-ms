@@ -87,3 +87,26 @@ def test_a_later_update_without_search_info_keeps_the_recorded_search(c_folder):
     update_json_with_ms_search_results([], str(c_folder), "FID1A", ms_search=search)
     update_json_with_ms_search_results([], str(c_folder), "FID1A")
     assert _result(c_folder)["ms_search"] == search
+
+
+def test_method_provenance_hash_survives_a_new_field_at_its_default():
+    """A release that adds a defaulted schema field must not change an old method's hash."""
+    class NextRelease(ChromaMethod):
+        new_option: int = 0
+
+    old = _method()
+    new = NextRelease(**old.model_dump(by_alias=True))
+    assert method_provenance(new)["sha256"] == method_provenance(old)["sha256"]
+    assert method_provenance(NextRelease(**{**old.model_dump(by_alias=True), "new_option": 3}))["sha256"] \
+        != method_provenance(old)["sha256"]
+
+
+def test_method_provenance_hash_ignores_the_name():
+    a = _method()
+    b = a.model_copy(update={"name": "F150 FID (copy)"})
+    assert method_provenance(a)["sha256"] == method_provenance(b)["sha256"]
+    assert method_provenance(b)["name"] == "F150 FID (copy)"
+
+
+def test_method_provenance_hash_changes_with_a_nested_setting():
+    assert method_provenance(_method())["sha256"] != method_provenance(_method(min_prominence=100.0))["sha256"]

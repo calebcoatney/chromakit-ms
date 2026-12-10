@@ -3724,9 +3724,22 @@ class ChromaKitApp(QMainWindow):
             try:
                 from logic.json_exporter import update_json_with_ms_search_results
                 from logic.csv_exporter import export_results_to_csv
+                from logic.export_manager import ms_search_provenance
                 detector = self.data_handler.current_detector if hasattr(self.data_handler, 'current_detector') else 'Unknown'
                 proc_params = self.parameters_frame.get_parameters() if hasattr(self, 'parameters_frame') else None
-                json_success = update_json_with_ms_search_results(self.integrated_peaks, current_dir, detector, processing_params=proc_params)
+                try:
+                    ms_search = ms_search_provenance(self.ms_frame)
+                except Exception as prov_error:
+                    ms_search = None
+                    print(f"Fallback export: MS search record skipped: {prov_error}")
+                try:
+                    method_record = self.export_manager.current_method_record()
+                except Exception as prov_error:
+                    method_record = None
+                    print(f"Fallback export: method record skipped: {prov_error}")
+                json_success = update_json_with_ms_search_results(
+                    self.integrated_peaks, current_dir, detector, processing_params=proc_params,
+                    chromakit_method=method_record, ms_search=ms_search)
 
                 if json_success:
                     csv_filename = os.path.join(current_dir, "RESULTS.CSV")

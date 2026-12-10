@@ -209,8 +209,13 @@ def _build_processing_metadata(processing_params: Optional[Dict],
 def method_provenance(method: Any, path: Optional[str] = None) -> Dict[str, Any]:
     """Identify the method that produced a result, for the results JSON.
 
-    ``sha256`` hashes the method's settings (not the file bytes, and not its
-    save time), so it is equal for every copy of the same method. ``file`` is
+    ``sha256`` hashes the method's settings that differ from their defaults (not
+    the file bytes, and not ``name``, ``version`` or ``created_at``, which are
+    metadata; ``name`` is recorded beside the hash). So it is equal for every
+    copy of the same method, a renamed copy with identical settings hashes the
+    same, and a file keeps its hash across releases that add schema fields at
+    their default. The cost: a release that changes a default no longer shows
+    in the hash; ``chromakit_version`` covers that. ``file`` is
     the name of the file it was loaded from, without its directory (paths carry
     user names into shared results), or None if it was never saved;
     ``file_matches`` says whether that file still holds these settings (False
@@ -219,7 +224,8 @@ def method_provenance(method: Any, path: Optional[str] = None) -> Dict[str, Any]
     from logic.method import ChromaMethod
 
     def _digest(m) -> str:
-        settings = m.model_dump(mode="json", by_alias=True, exclude={"created_at"})
+        settings = m.model_dump(mode="json", by_alias=True, exclude_defaults=True,
+                              exclude={"name", "version", "created_at"})
         return hashlib.sha256(json.dumps(settings, sort_keys=True).encode()).hexdigest()
 
     digest = _digest(method)

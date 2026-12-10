@@ -294,3 +294,16 @@ def test_json_fallback_file_does_not_count_as_saved(tmp_path):
         export_during_batch=lambda *a: (_ for _ in ()).throw(RuntimeError("boom")))
     assert worker._save_integration_json_no_ui({'peaks': []}, str(tmp_path)) is False
     assert len(wrote) == 1
+
+
+def test_json_fallback_writer_passes_the_method_record(tmp_path, monkeypatch):
+    import logic.json_exporter as je
+    seen = {}
+    monkeypatch.setattr(je, "export_integration_results_to_json",
+                        lambda *a, **k: seen.update(k) or True)
+    worker = AutomationWorker(SimpleNamespace(), str(tmp_path))   # no export_manager: old path
+    assert worker._save_integration_json_no_ui({'peaks': []}, str(tmp_path)) is True
+    assert "chromakit_method" in seen and seen["chromakit_method"] is None
+    # With a manager the helper returns its record.
+    worker.app = SimpleNamespace(export_manager=SimpleNamespace(current_method_record=lambda: {"sha256": "abc"}))
+    assert worker._method_record() == {"sha256": "abc"}
