@@ -913,9 +913,10 @@ async def run_pipeline(request: RunRequest):
                 area_factor=method.area_factor,
                 peak_groups=method.integration.peak_groups or [],
                 profile=profile,
+                area_reject=method.peaks.area_reject,
+                area_reject_events=method.peaks.area_reject_events,
+                area_reject_before_grouping=method.peaks.area_reject_before_grouping,
             )
-            from logic.area_reject import apply_area_reject
-            apply_area_reject(integrated, method.peaks.area_reject, method.peaks.area_reject_events)
             peaks = integrated.get("peaks", [])
 
             # 4b. RT-assign — populate compound_id from the method's embedded RT table.

@@ -167,6 +167,7 @@ class ParametersFrame(QWidget):
                 'min_width': 0.0,
                 'area_reject': 0.0,  # Peaks with a smaller area are not reported; 0 = off
                 'area_reject_events': [],  # Timed changes: [{'time': min, 'value': area}]
+                'area_reject_before_grouping': False,  # True: judge each peak before groups are summed
                 'range_filters': []  # Mirror of peak_windows spans (kept for older code paths)
             },
             'peak_splitting': {
@@ -727,9 +728,19 @@ class ParametersFrame(QWidget):
         self.area_reject_spin.setValue(float(self.current_params['peaks'].get('area_reject') or 0.0))
         self.area_reject_spin.setToolTip(
             "Integrated peaks with a smaller area are not reported (same units as the Area column).\n"
+            "A peak group is judged by its summed area unless 'Before grouping' is checked.\n"
             "Timed events below change the value from their time on. 0 = off.")
         self.area_reject_spin.valueChanged.connect(self._on_area_reject_changed)
         form_layout.addRow("Area Reject:", self.area_reject_spin)
+        self.area_reject_before_grouping_check = QCheckBox("Before grouping")
+        self.area_reject_before_grouping_check.setChecked(
+            bool(self.current_params['peaks'].get('area_reject_before_grouping', False)))
+        self.area_reject_before_grouping_check.setToolTip(
+            "Checked: each peak is judged against Area Reject before its group is summed,\n"
+            "so a group of peaks that are each below the threshold is not reported.\n"
+            "Unchecked: a group is judged by its summed area.")
+        self.area_reject_before_grouping_check.toggled.connect(self._on_area_reject_before_grouping_changed)
+        form_layout.addRow("", self.area_reject_before_grouping_check)
 
         self.area_reject_table = QTableWidget(0, 3)
         self.area_reject_table.setHorizontalHeaderLabels(["Time (min)", "New Area Reject", ""])
@@ -1624,6 +1635,7 @@ class ParametersFrame(QWidget):
         self.peak_mode_combo.setEnabled(enabled)
         self.min_width_entry.setEnabled(enabled)
         self.area_reject_spin.setEnabled(enabled)
+        self.area_reject_before_grouping_check.setEnabled(enabled)
         self.area_reject_table.setEnabled(enabled)
         self.add_area_reject_btn.setEnabled(enabled)
         self.peak_splitting_controls_frame.setVisible(enabled and is_peak_splitting)
@@ -1912,6 +1924,10 @@ class ParametersFrame(QWidget):
 
     def _on_area_reject_changed(self, value):
         self.current_params['peaks']['area_reject'] = float(value)
+        self.parameters_changed.emit(self.current_params)
+
+    def _on_area_reject_before_grouping_changed(self, checked):
+        self.current_params['peaks']['area_reject_before_grouping'] = bool(checked)
         self.parameters_changed.emit(self.current_params)
 
     def _add_area_reject_row(self, time=0.0, value=0.0, notify=True):

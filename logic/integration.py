@@ -788,7 +788,7 @@ class Integrator:
         return tops, floors
 
     @staticmethod
-    def integrate(processed_data, rt_table=None, area_factor=None, verbose=True, ms_data=None, quality_options=None, peak_groups=None, profile=None):
+    def integrate(processed_data, rt_table=None, area_factor=None, verbose=True, ms_data=None, quality_options=None, peak_groups=None, profile=None, area_reject=0.0, area_reject_events=None, area_reject_before_grouping=False):
         """Integrate peaks in a chromatogram.
         
         Args:
@@ -802,6 +802,10 @@ class Integrator:
             quality_options: Options for peak quality assessment
             peak_groups: Optional list of [start, end] time windows for peak grouping
             profile: Optional SignalProfile for feature class selection
+            area_reject: Minimum scaled area for an individual peak.
+            area_reject_events: Timed changes to the minimum area.
+            area_reject_before_grouping: True judges each peak before groups are summed;
+                False judges a group by its summed area.
             
         Returns:
             dict: Dictionary containing integration results
@@ -1310,6 +1314,29 @@ class Integrator:
         from logic.window_events import apply_window_events
         peaks_list = apply_window_events(peaks_list, processed_data)
 
+        from logic.area_reject import apply_area_reject
+        area_rejected_rts = []
+        if area_reject_before_grouping:
+            # A skim parent is judged at its apex, so populate relationships before rejection.
+            Integrator._set_skim_fields(peaks_list, calls, skims, riders_of, peak_at, skim_totals)
+            individual = apply_area_reject({
+                'peaks': peaks_list,
+                'x_peaks': x_peaks,
+                'y_peaks': y_peaks,
+                'baseline_peaks': baseline_peaks,
+                'retention_times': ret_times,
+                'integrated_areas': integrated_areas,
+                'integration_bounds': integration_bounds,
+            }, area_reject, area_reject_events)
+            peaks_list = individual['peaks']
+            x_peaks = individual['x_peaks']
+            y_peaks = individual['y_peaks']
+            baseline_peaks = individual['baseline_peaks']
+            ret_times = individual['retention_times']
+            integrated_areas = individual['integrated_areas']
+            integration_bounds = individual['integration_bounds']
+            area_rejected_rts = individual.get('area_rejected_rts', [])
+
         # Apply peak grouping if specified
         if peak_groups and len(peak_groups) > 0 and len(peaks_list) > 0:
             peaks_list, x_peaks, y_peaks, baseline_peaks, ret_times, integrated_areas, integration_bounds = \
@@ -1347,7 +1374,7 @@ class Integrator:
                 for peak in peaks_list:
                     print("  " + " | ".join(str(v) for v in peak.as_row()))
         
-        return {
+        results = {
             'peaks': peaks_list,
             'x_peaks': x_peaks,
             'y_peaks': y_peaks,
@@ -1358,7 +1385,12 @@ class Integrator:
             'peaks_list': peaks_list,
             'shade_top_peaks': shade_top_peaks,
             'shade_floor_peaks': shade_floor_peaks,
+            'area_rejected_rts': area_rejected_rts,
         }
+        if not area_reject_before_grouping:
+            # A group is one reported peak here, judged by its summed area.
+            apply_area_reject(results, area_reject, area_reject_events)
+        return results
 
 def assess_peak_quality(peak, x, y, ms_data=None, options=None):
     """Assess peak quality to detect possible convolution.

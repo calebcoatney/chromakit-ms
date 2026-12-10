@@ -924,7 +924,7 @@ class ChromatogramProcessor:
                 print(f"Fallback baseline also failed: {str(e2)}")
                 return np.zeros_like(y), y
     
-    def integrate_peaks(self, processed_data=None, rt_table=None, area_factor=None, ms_data=None, quality_options=None, peak_groups=None, profile=None):
+    def integrate_peaks(self, processed_data=None, rt_table=None, area_factor=None, ms_data=None, quality_options=None, peak_groups=None, profile=None, area_reject=0.0, area_reject_events=None, area_reject_before_grouping=False):
         """Integrate peaks in a processed chromatogram.
         
         Args:
@@ -936,6 +936,9 @@ class ChromatogramProcessor:
             quality_options: Options for peak quality assessment
             peak_groups: Optional list of [start, end] time windows for peak grouping
             profile: Optional SignalProfile for feature class selection
+            area_reject: Minimum scaled area for an individual peak.
+            area_reject_events: Timed changes to the minimum area.
+            area_reject_before_grouping: Judge each peak before groups are summed.
             
         Returns:
             dict: Dictionary containing integration results
@@ -983,7 +986,10 @@ class ChromatogramProcessor:
             ms_data=ms_data,
             quality_options=quality_options,
             peak_groups=peak_groups,
-            profile=profile
+            profile=profile,
+            area_reject=area_reject,
+            area_reject_events=area_reject_events,
+            area_reject_before_grouping=area_reject_before_grouping,
         )
         
         return integration_results
