@@ -185,6 +185,10 @@ class PeakParams(BaseModel):
                                description="Peaks with a smaller reported area are not reported. 0 = off.")
     area_reject_events: List[AreaRejectEvent] = Field(
         default_factory=list, description="Timed Area Reject changes (time in min, new value).")
+    area_reject_before_grouping: bool = Field(
+        default=False,
+        description="Judge each peak against Area Reject before peak groups are summed. "
+                    "Off: a group is judged by its summed area, as in methods saved before this option.")
 
     @field_validator("min_prominence")
     @classmethod

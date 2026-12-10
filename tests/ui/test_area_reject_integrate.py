@@ -89,6 +89,7 @@ def test_group_sums_only_peaks_passing_area_reject(qtbot):
     big, small = _integrate(qtbot, 0.0, [])
     app = _app_with_two_peaks(qtbot, small.area * 2)
     app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app.current_method.peaks.area_reject_before_grouping = True
     app._apply_method_to_frames()
     app.on_integrate()
 
@@ -102,6 +103,7 @@ def test_group_disappears_when_every_member_fails(qtbot):
     big, small = _integrate(qtbot, 0.0, [])
     app = _app_with_two_peaks(qtbot, 0.0)
     app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app.current_method.peaks.area_reject_before_grouping = True
     app._apply_method_to_frames()
     app.on_integrate()
     assert len(app.integrated_peaks) == 1
@@ -122,6 +124,7 @@ def test_group_uses_each_peaks_timed_threshold_not_group_end(qtbot):
         {'time': 7.5, 'value': big.area * 2},
     ]
     app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app.current_method.peaks.area_reject_before_grouping = True
     app._apply_method_to_frames()
     app.on_integrate()
 
@@ -134,6 +137,7 @@ def test_hybrid_classical_group_rejects_members_before_summing(qtbot, monkeypatc
     big, small = _integrate(qtbot, 0.0, [])
     app = _app_with_two_peaks(qtbot, small.area * 2)
     app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app.current_method.peaks.area_reject_before_grouping = True
     app._apply_method_to_frames()
     app.process_and_display(app.current_x, app.current_y)
     params = app.parameters_frame.get_parameters()
@@ -144,6 +148,29 @@ def test_hybrid_classical_group_rejects_members_before_summing(qtbot, monkeypatc
     results = app._compute_integration(app._integration_inputs(params, None, None))
     assert results['peaks'][0].area == pytest.approx(big.area)
     assert [round(rt) for rt in results['area_rejected_rts']] == [7]
+
+
+def test_group_is_judged_by_its_sum_by_default(qtbot):
+    """Methods saved before the option keep their group totals: members below Area Reject still count."""
+    big, small = _integrate(qtbot, 0.0, [])
+    app = _app_with_two_peaks(qtbot, big.area + small.area / 2)
+    app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app._apply_method_to_frames()
+    app.on_integrate()
+
+    assert app.current_method.peaks.area_reject_before_grouping is False
+    assert len(app.integrated_peaks) == 1
+    assert app.integrated_peaks[0].area == pytest.approx(big.area + small.area)
+    assert app.integrated_peaks[0].grouped_peak_count == 2
+
+
+def test_group_below_reject_by_its_sum_is_dropped_by_default(qtbot):
+    big, small = _integrate(qtbot, 0.0, [])
+    app = _app_with_two_peaks(qtbot, (big.area + small.area) * 2)
+    app.current_method.integration.peak_groups = [[2.0, 8.0]]
+    app._apply_method_to_frames()
+    app.on_integrate()
+    assert not app.integrated_peaks
 
 
 def test_integration_shading_is_drawn_before_export(qtbot, monkeypatch, tmp_path):

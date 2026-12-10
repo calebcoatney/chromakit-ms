@@ -2695,6 +2695,7 @@ class ChromaKitApp(QMainWindow):
                 profile=inputs['profile'],
                 area_reject=params['peaks'].get('area_reject', 0.0),
                 area_reject_events=params['peaks'].get('area_reject_events'),
+                area_reject_before_grouping=params['peaks'].get('area_reject_before_grouping', False),
             )
 
         # Check if integration was successful
@@ -2814,6 +2815,7 @@ class ChromaKitApp(QMainWindow):
                 peak_groups=peak_groups if peak_groups else None,
                 area_reject=params.get('peaks', {}).get('area_reject', 0.0),
                 area_reject_events=params.get('peaks', {}).get('area_reject_events'),
+                area_reject_before_grouping=params.get('peaks', {}).get('area_reject_before_grouping', False),
             )
 
         # --- 3. Integrate peak splitting components ---

@@ -915,6 +915,7 @@ async def run_pipeline(request: RunRequest):
                 profile=profile,
                 area_reject=method.peaks.area_reject,
                 area_reject_events=method.peaks.area_reject_events,
+                area_reject_before_grouping=method.peaks.area_reject_before_grouping,
             )
             peaks = integrated.get("peaks", [])
 

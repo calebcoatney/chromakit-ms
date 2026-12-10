@@ -163,7 +163,8 @@ def _method():
                      'fastchrom': {'half_window': 7, 'smooth_half_window': 9},
                      'break_points': SEGMENT_BREAKS},
         'peaks': {'mode': 'peak_splitting', 'area_reject': 20.0,
-                  'area_reject_events': [{'time': 4.0, 'value': 500.0}]},
+                  'area_reject_events': [{'time': 4.0, 'value': 500.0}],
+                  'area_reject_before_grouping': True},
         'peak_windows': [{'id': 'w1', 'label': 'mid', 'start': 5.0, 'end': 8.0,
                           'peaks': {'min_prominence': 0.03}}],
         'deconvolution': {'splitting_method': 'emg', 'windows': [[3.0, 4.0]]},
@@ -185,11 +186,12 @@ def _method():
     (lambda f: _table_rows(f.peak_group_table), [[7.0, 7.5]]),
     (lambda f: f.area_reject_spin.value(), 20.0),
     (lambda f: _table_rows(f.area_reject_table), [[4.0, 500.0]]),
+    (lambda f: f.area_reject_before_grouping_check.isChecked(), True),
 ], ids=["smoothing.method", "smoothing.diff_order", "baseline.baseline_offset", "baseline.enabled",
         "baseline.fastchrom", "baseline.break_points", "peaks.mode",
         "peaks.range_filters", "deconvolution.splitting_method",
         "deconvolution.windows", "integration.peak_groups", "peaks.area_reject",
-        "peaks.area_reject_events"])
+        "peaks.area_reject_events", "peaks.area_reject_before_grouping"])
 def test_apply_method_restores_control(qtbot, read, expected):
     frame = ParametersFrame()
     qtbot.addWidget(frame)
@@ -204,6 +206,8 @@ def test_area_reject_controls_write_back_to_method(qtbot):
     pf.area_reject_spin.setValue(30.0)
     pf._add_area_reject_row(2.5, 400.0)
     assert app.current_method.peaks.area_reject == 30.0
+    pf.area_reject_before_grouping_check.setChecked(True)
+    assert app.current_method.peaks.area_reject_before_grouping is True
     assert [(e.time, e.value) for e in app.current_method.peaks.area_reject_events] == [(2.5, 400.0)]
     pf.area_reject_table.cellWidget(0, 2).click()
     assert app.current_method.peaks.area_reject_events == []

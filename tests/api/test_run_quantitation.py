@@ -56,6 +56,7 @@ def test_run_rejects_individual_scaled_areas_before_grouping(client, tmp_path):
     method.peaks.enabled = True
     method.peaks.min_prominence = 10.0
     method.peaks.area_reject = 30.0
+    method.peaks.area_reject_before_grouping = True
     method.integration.peak_groups = [[2.0, 8.0]]
     method.area_factor = 2.0
     method_path = tmp_path / "grouped.chromethod"
@@ -74,6 +75,32 @@ def test_run_rejects_individual_scaled_areas_before_grouping(client, tmp_path):
     peaks = response.json()["peaks"]
     assert len(peaks) == 1
     assert peaks[0]["area"] == pytest.approx(250.66, rel=0.01)
+
+
+def test_run_judges_a_group_by_its_sum_by_default(client, tmp_path):
+    method = ChromaMethod(name="grouped", signal_type="gc")
+    method.baseline.enabled = False
+    method.peaks.enabled = True
+    method.peaks.min_prominence = 10.0
+    method.peaks.area_reject = 30.0
+    method.integration.peak_groups = [[2.0, 8.0]]
+    method.area_factor = 2.0
+    method_path = tmp_path / "grouped.chromethod"
+    method.to_file(method_path)
+    x = np.linspace(0.0, 10.0, 10000)
+    y = (1000.0 * np.exp(-0.5 * ((x - 3.0) / 0.05) ** 2)
+         + 100.0 * np.exp(-0.5 * ((x - 7.0) / 0.05) ** 2))
+    data = {"chromatogram": {"x": x.tolist(), "y": y.tolist()}}
+
+    with patch("api.main.data_handler.load_data_directory", return_value=data):
+        response = client.post("/api/run", json={
+            "data_path": "/fake.D", "method_path": str(method_path), "write_output": False,
+        })
+
+    assert response.status_code == 200, response.text
+    peaks = response.json()["peaks"]
+    assert len(peaks) == 1
+    assert peaks[0]["area"] == pytest.approx(250.66 * 1.1, rel=0.01)
 
 
 def test_run_with_rf_strategy_quantitates(client, tmp_path):
