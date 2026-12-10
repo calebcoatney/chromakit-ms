@@ -33,6 +33,7 @@ from logic.integration import ChromatographicPeak
 from logic.ms_search_core import run_batch_search, BatchSearchSummary
 from logic.json_exporter import (
     export_integration_results_to_json,
+    method_provenance,
     _resolve_export_context,
 )
 from logic.quantitation_runner import (
@@ -951,6 +952,7 @@ async def run_pipeline(request: RunRequest):
                     "area_factor": method.area_factor if method.area_factor is not None else 1.0,
                 },
                 ms_time_offset=float(getattr(data_handler, 'ms_time_offset', 0.0)),
+                chromakit_method=method_provenance(method, request.method_path),
             )
             _, output_file = _resolve_export_context(
                 request.data_path, data_handler.current_detector

@@ -51,3 +51,17 @@ def test_run_unknown_detector_is_an_error_not_a_fallback(c_folder, tmp_path):
         "data_path": c_folder, "method_path": _method(tmp_path, "FID1A"), "write_output": False})
     assert resp.status_code == 404
     assert "FID1A" in resp.json()["detail"]
+
+
+def test_run_records_the_method_file_in_the_results_json(c_folder, tmp_path):
+    import json
+    from chromakit_version import __version__
+    method_path = _method(tmp_path, "Ch2_5CB")
+    resp = TestClient(app).post("/api/run", json={
+        "data_path": c_folder, "method_path": method_path, "write_output": True})
+    assert resp.status_code == 200, resp.text
+    doc = json.loads(open(resp.json()["output_files"][0]).read())
+    assert doc["chromakit_version"] == __version__
+    assert doc["chromakit_method"]["name"] == "microgc"
+    assert doc["chromakit_method"]["file"] == os.path.basename(method_path)  # name only: no directories, no user name
+    assert doc["chromakit_method"]["file_matches"] is True

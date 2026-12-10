@@ -234,6 +234,7 @@ class ChromaKitApp(QMainWindow):
         self.current_method.signal_factor = None if self.signal_factor == 1.0 else self.signal_factor
         self.current_method.area_factor = None if self.area_factor == 1.0 else self.area_factor
         self.current_method_path = None
+        self._batch_method_path = None   # a batch row's method file while that row runs
         self._method_dirty = False
         self._loading_method = False
         # ──────────────────────────────────────────────────────────────────────
@@ -663,14 +664,16 @@ class ChromaKitApp(QMainWindow):
             self._request_processing()
         self.status_bar.showMessage(f"{load_message}{note}Applied method '{method.name}' to {sample}")
 
-    def apply_batch_method(self, method):
+    def apply_batch_method(self, method, method_path=None):
         """Make *method* the active method for one batch detector run.
 
         Main thread only. Applies the method's scaling and parameters without
         touching the method file path or the unsaved-changes flag; the user's
         own method is restored when the batch ends. ``None`` (a run with no
         method file) means the user's own method, not the previous run's.
+        *method_path* is the row's method file, recorded in its result files.
         """
+        self._batch_method_path = method_path
         if method is None:
             state = getattr(self, '_batch_saved_method_state', None)
             if state is None:
@@ -693,6 +696,7 @@ class ChromaKitApp(QMainWindow):
         if state is None:
             return
         self._batch_saved_method_state = None
+        self._batch_method_path = None
         method, path, dirty, detector = state
         self.current_method = method
         self.current_method_path = path
@@ -3934,9 +3938,18 @@ class ChromaKitApp(QMainWindow):
             try:
                 from logic.json_exporter import update_json_with_ms_search_results
                 from logic.csv_exporter import export_results_to_csv
+                from logic.export_manager import ms_search_provenance
                 detector = self.data_handler.current_detector if hasattr(self.data_handler, 'current_detector') else 'Unknown'
                 proc_params = self.parameters_frame.get_parameters() if hasattr(self, 'parameters_frame') else None
-                json_success = update_json_with_ms_search_results(self.integrated_peaks, current_dir, detector, processing_params=proc_params)
+                try:
+                    ms_search = ms_search_provenance(self.ms_frame)
+                except Exception as prov_error:
+                    ms_search = None
+                    print(f"Fallback export: MS search record skipped: {prov_error}")
+                # No chromakit_method: the update keeps the method recorded at integration.
+                json_success = update_json_with_ms_search_results(
+                    self.integrated_peaks, current_dir, detector, processing_params=proc_params,
+                    ms_search=ms_search)
 
                 if json_success:
                     csv_filename = os.path.join(current_dir, "RESULTS.CSV")
