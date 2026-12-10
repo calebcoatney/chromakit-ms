@@ -1051,11 +1051,6 @@ class AutomationWorker(QRunnable):
             self.signals.log_message.emit(f"Error in MS search: {str(e)}")
             return False
     
-    def _method_record(self):
-        """The export manager's method record, or None when there is no export manager."""
-        record = getattr(getattr(self.app, 'export_manager', None), 'current_method_record', None)
-        return record() if record else None
-
     def _save_integration_json_no_ui(self, integration_results, data_dir_path):
         """Save integration results using export manager."""
         try:
@@ -1085,6 +1080,8 @@ class AutomationWorker(QRunnable):
                 return success
             else:
                 # Fallback to old method
+                # shortcut: no chromakit_method here; this path runs only when the app has no
+                # export_manager, the source of the method record. Pass one if that changes.
                 from logic.json_exporter import export_integration_results_to_json
                 
                 # Get detector name from app if available
@@ -1100,7 +1097,6 @@ class AutomationWorker(QRunnable):
                     detector,
                     processing_params=proc_params,
                     ms_time_offset=float(getattr(getattr(self.app, 'data_handler', None), 'ms_time_offset', 0.0)),
-                    chromakit_method=self._method_record(),
                 )
             
             if success:

@@ -3732,14 +3732,10 @@ class ChromaKitApp(QMainWindow):
                 except Exception as prov_error:
                     ms_search = None
                     print(f"Fallback export: MS search record skipped: {prov_error}")
-                try:
-                    method_record = self.export_manager.current_method_record()
-                except Exception as prov_error:
-                    method_record = None
-                    print(f"Fallback export: method record skipped: {prov_error}")
+                # No chromakit_method: the update keeps the method recorded at integration.
                 json_success = update_json_with_ms_search_results(
                     self.integrated_peaks, current_dir, detector, processing_params=proc_params,
-                    chromakit_method=method_record, ms_search=ms_search)
+                    ms_search=ms_search)
 
                 if json_success:
                     csv_filename = os.path.join(current_dir, "RESULTS.CSV")
