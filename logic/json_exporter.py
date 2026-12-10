@@ -124,6 +124,8 @@ def _build_processing_metadata(processing_params: Optional[Dict],
         'asymmetry': bl.get('asymmetry'),
         'baseline_offset': bl.get('baseline_offset', 0.0),
     }
+    if bl.get('method') == 'masked':
+        bl_info['stiffness_min'] = bl.get('stiffness_min', 0.5)
     if bl.get('method') == 'fastchrom':
         fc = bl.get('fastchrom', {})
         bl_info['fastchrom_half_window'] = fc.get('half_window')
