@@ -33,3 +33,11 @@ def test_startup_check_is_off_in_tests(qtbot, monkeypatch):
     qtbot.addWidget(app)
     qtbot.wait(50)
     assert called == []
+
+
+def test_status_bar_shows_the_version(qtbot):
+    from chromakit_version import __version__
+    app = ChromaKitApp()
+    qtbot.addWidget(app)
+    assert app.version_label.text() == f"ChromaKit {__version__}"
+    assert app.version_label in app.statusBar().findChildren(type(app.version_label))
